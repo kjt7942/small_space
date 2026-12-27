@@ -8,7 +8,7 @@ with sync_playwright() as p:
     b = p.chromium.launch(channel='chrome', headless=True, args=['--use-angle=d3d11', '--ignore-gpu-blocklist', '--enable-gpu']); g = b.new_page(viewport={'width': 480, 'height': 340}); g.set_default_timeout(45000); g.on('pageerror', lambda e: print('pageerror', e))
     g.goto('http://localhost:5212/?go&only=critters&dpr=1&cam=0,2,22,26,0&time=12.5&weather=clear&season=summer'); g.wait_for_function("window.__garden?.ready && !document.getElementById('wait')")
     g.evaluate("()=>{const G=__garden,me=G.ctx.critters.frog,s=me.step;window.on=0;me.step=()=>{for(;on>0;on--)s(1/60)};window.until=f=>{me.step=()=>{};for(let i=0;i<60000&&!f(me);i++)s(1/60);me.step=()=>{for(;on>0;on--)s(1/60)};window.home=[me.x,me.z,me.yaw]}}")
-    for name, cond, gap in [('hop', "m=>m.mode=='ready'&&m.t>.2", 4), ('walk', "m=>m.mode=='walk'&&m.t>.1", 5), ('turn', "m=>m.mode=='turn'&&m.t>.05&&m.feet[0].off>.1", 6)]:
+    for name, cond, gap in [('hop', "m=>m.mode=='ready'&&m.t>.2", 6), ('walk', "m=>m.mode=='walk'&&m.steps>0", 11), ('turn', "m=>m.mode=='turn'&&m.steps>0", 9)]:
         g.evaluate(f'()=>until({cond})'); sheet = Image.new('RGB', (480 * 4, 340 * 4))
         for i in range(8):
             for row, (a, d) in enumerate([(8, 8 if name == 'hop' else 5), (62, 8 if name == 'hop' else 5)]):

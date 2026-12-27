@@ -54,8 +54,10 @@ function pour() {
 function filled() { save.well++; if (save.well >= FULL) { save.well = 0; save.full++; shower = 55; ui?.hint?.('우물이 가득 찼어요. 비가 지나가요'); } else if (save.well === 1 && !save.full) ui?.hint?.('이슬이 하나 담겼어요'); store(); }
 
 // ---- 카메라와 입력 ----
-const HOME = { d: innerWidth < innerHeight ? 26 : 19, a: 25, y: -8 }, fixed = params.get('cam')?.split(',').map(Number), view = { x: ant?.pos.x ?? 0, z: ant?.pos.z ?? 2, d: 34, a: 32, y: -22 }, want = { ...view, ...HOME }; let mode = 'follow', idle = 0, wanderAt = 24, started = params.has('go');
-if (fixed) { [want.x, want.z, want.d, want.a, want.y] = fixed; Object.assign(view, want); mode = 'stay'; }
+/** 지난번에 보던 시점 [거리, 높이각, 방향각, 방식, x, z]. 값이 이상하면 처음 시점 */
+function seen(c) { if (!Array.isArray(c) || ![0, 1, 2, 4, 5].every(i => Number.isFinite(c[i])) || !MODES.includes(c[3])) return { ...HOME, mode: 'follow' }; return { d: clamp(c[0], 3.2, 34), a: clamp(c[1], 7, 68), y: c[2], mode: c[3], ...(c[3] === 'stay' && Math.hypot(c[4], c[5]) < 24 ? { x: c[4], z: c[5] } : {}) }; }
+const HOME = { d: innerWidth < innerHeight ? 26 : 19, a: 25, y: -8 }, fixed = params.get('cam')?.split(',').map(Number), view = { x: ant?.pos.x ?? 0, z: ant?.pos.z ?? 2, d: 34, a: 32, y: -22 }, MODES = ['follow', 'stay', 'orbit'], kept = seen(save.cam), want = { ...view, ...kept }; let mode = kept.mode, idle = 0, wanderAt = 24, started = params.has('go');
+delete want.mode; if (fixed) { [want.x, want.z, want.d, want.a, want.y] = fixed; Object.assign(view, want); mode = 'stay'; }
 const look = new V3(), ray = new THREE.Raycaster(), hit = new V3(), ndc = new THREE.Vector2();
 function aim(dt) {
   const k = 1 - Math.exp(-dt * 2.2), kf = 1 - Math.exp(-dt * 0.9);
@@ -111,10 +113,10 @@ function stroke(p, v) {
 }
 const up = e => { const one = fingers.size === 1; fingers.delete(e.pointerId); if (e.type === 'pointerup' && one && moved < 8 && started) tap(e.clientX, e.clientY); if (e.pointerType !== 'mouse') touchAt = null; };
 canvas.addEventListener('pointerup', up); canvas.addEventListener('pointercancel', up); canvas.addEventListener('contextmenu', e => e.preventDefault());
-canvas.addEventListener('wheel', e => { e.preventDefault(); wake(); free(); want.d = clamp(want.d * Math.exp(e.deltaY * 0.0011), 3.2, 34); if (want.d < 7) want.a = Math.min(want.a, 20); }, { passive: false });
+canvas.addEventListener('wheel', e => { e.preventDefault(); wake(); free(); want.d = clamp(want.d * Math.exp(e.deltaY * 0.0011), 3.2, 34); }, { passive: false });
 const keys = new Set(); let steerAt = 0;
 addEventListener('keydown', e => { if (e.target.closest?.('button,input') || e.ctrlKey || e.metaKey) return; wake(); keys.add(e.code); const cyc = (o, v) => o[(o.indexOf(v) + 1) % o.length];
-  if (e.code === 'Home') { Object.assign(want, HOME); mode = 'follow'; } if (e.code === 'KeyM') mode = cyc(['follow', 'stay', 'orbit'], mode); if (e.code === 'KeyR') setWeather(cyc(['auto', 'rain', 'clear'], weather));
+  if (e.code === 'Home') { Object.assign(want, HOME); mode = 'follow'; } if (e.code === 'KeyM') mode = cyc(MODES, mode); if (e.code === 'KeyR') setWeather(cyc(['auto', 'rain', 'clear'], weather));
   if (e.code === 'KeyL') wantHour = { null: 8.3, 8.3: 12.5, 12.5: 17.2, 17.2: 22, 22: null }[wantHour] ?? null; if (e.code === 'KeyN') setSeason(cyc(SEASONS, pickedSeason)); if (e.code === 'KeyP') photo(); if (e.code === 'F11') { e.preventDefault(); full(); } sync(); });
 addEventListener('keyup', e => keys.delete(e.code)); addEventListener('blur', () => keys.clear());
 function steer(t) { const x = (keys.has('KeyD') || keys.has('ArrowRight')) - (keys.has('KeyA') || keys.has('ArrowLeft')), z = (keys.has('KeyS') || keys.has('ArrowDown')) - (keys.has('KeyW') || keys.has('ArrowUp')); if (keys.has('KeyQ')) want.y -= 0.6; if (keys.has('KeyE')) want.y += 0.6; if (!ant) return;
@@ -130,9 +132,9 @@ async function setSeason(v) {
   step(0); await post.warm(scene, camera); if (id === turning) ui?.fade?.(0);
 }
 const sync = () => ui?.set?.({ time: Object.keys(HOURS).find(k => HOURS[k] === wantHour) ?? 'now', season: pickedSeason, weather, camera: mode }); let sleepAt = 0, shooting = false;
-if (ui) Object.assign(ui.on, { start: () => { started = true; wake(); audio?.start(); want.d = HOME.d; want.a = HOME.a; want.y = HOME.y; if (!save.hello) { save.hello = 1; store(); setTimeout(() => ui.hint?.('땅을 누르면 개미가 걸어가요'), 5000); setTimeout(() => ui.hint?.('맑은 이슬을 누르면 우물로 날라요'), 14000); } },
+if (ui) Object.assign(ui.on, { start: () => { started = true; wake(); audio?.start(); if (!save.hello) { save.hello = 1; store(); setTimeout(() => ui.hint?.('땅을 누르면 개미가 걸어가요'), 5000); setTimeout(() => ui.hint?.('맑은 이슬을 누르면 우물로 날라요'), 14000); } },
   time: v => { wantHour = HOURS[v] ?? null; }, season: setSeason, weather: setWeather, camera: v => { mode = v; }, volume: v => audio?.setVolume(v), photo: () => photo(), sleep: m => { sleepAt = m ? performance.now() + m * 6e4 : 0; }, fullscreen: full });
-if (started) { ui?.title?.(false); Object.assign(view, fixed ? {} : HOME); } else ui?.title?.(true); sync();
+if (started) { ui?.title?.(false); Object.assign(view, want); } else ui?.title?.(true); sync();
 if (ant && audio) ant.onStep = (p, s, v) => audio.step(p, s, v);
 async function photo() { // 멈춘 순간을 160번 쌓아 4K 한 장으로
   if (shooting) return; shooting = true; ui?.hint?.('사진을 현상하는 중이에요'); const p = innerWidth < innerHeight, [w, h] = p ? [2160, 3840] : [3840, 2160], s = Math.min(1, renderer.capabilities.maxTextureSize / 3840) * (LOW ? 0.5 : 1);
@@ -171,7 +173,7 @@ function frame(now) {
 }
 step(0); await shaders; last = performance.now(); renderer.setAnimationLoop(frame);
 // 개미가 있던 자리를 적어 둔다. 갑자기 꺼져도 몇 초 전 자리는 남는다
-const remember = () => { if (!ant) return; save.at = [ant.pos.x, ant.pos.z, ant.yaw].map(v => +v.toFixed(3)); store(); };
+const remember = () => { if (!ant) return; save.at = [ant.pos.x, ant.pos.z, ant.yaw].map(v => +v.toFixed(3)); if (!fixed) { const c = peek ?? want; save.cam = [c.d, c.a, c.y % 360, mode, want.x, want.z].map(v => typeof v === 'number' ? +v.toFixed(2) : v); } store(); };
 addEventListener('pagehide', remember); document.addEventListener('visibilitychange', () => document.hidden && remember()); setInterval(remember, 5000);
 /** 화면 없이도 잴 수 있게: GPU가 끝날 때까지 기다린 한 프레임 시간 */
 function bench(k = 40) { renderer.setAnimationLoop(null); const gl = renderer.getContext(), px = new Uint8Array(4), go = () => { frame(last + 16.7); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px); }; for (let i = 0; i < 6; i++) go(); const a = performance.now(); for (let i = 0; i < k; i++) go(); const ms = (performance.now() - a) / k; last = performance.now(); renderer.setAnimationLoop(frame); return +ms.toFixed(2); }

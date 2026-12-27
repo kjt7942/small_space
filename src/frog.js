@@ -25,44 +25,53 @@ const mid = z => lines.brook.reduce((a, b) => abs(b[1] - z) < abs(a[1] - z) ? b 
 /** 물가에서 설 만한 자리. side: -1 왼쪽, 1 오른쪽 */
 export function bank(side, z) { const c = mid(z); for (let d = 0.9; d < 3; d += 0.1) { const x = c + side * d; if (abs(z - BRIDGE.z) > 0.8 && walkable(x, z, 0.6) && height(x, z) > -0.36 && abs(height(x + 0.5, z) - height(x - 0.5, z)) < 0.3) return { x, z, side }; } return null; }
 const HOME = [[0.37, -0.06], [-0.37, -0.06], [0.26, 0.35], [-0.26, 0.35]]; // 뒷발 둘, 앞발 둘
+const FAST = 0.3, SLOW = 0.46, REACH = 0.8, TURN = 0.9; // 한 걸음 시간(놀랐을 때, 평소), 세 걸음에 가는 거리와 도는 각
 export function hopper(seed = 3) {
-  const r = rng(seed), at = bank(-1, 5.2), me = { x: at.x, z: at.z, y: floor(at.x, at.z), yaw: 0.9, side: -1, dir: -1, mode: 'sit', t: 0, wait: 4, nose: 0.42, dip: 0.1, vn: 0, vd: 0, w: 0, u: 0, goal: null, left: 0, hops: 0, walks: 0, crossings: 0, landed: 0, avoid: null };
-  const toWorld = (lx, lz, y = me.yaw, x = me.x, z = me.z) => [x + (lx * cos(y) + lz * sin(y)) * SIZE, z + (lz * cos(y) - lx * sin(y)) * SIZE];
-  me.feet = HOME.map(([lx, lz]) => { const [x, z] = toWorld(lx, lz); return { x, z, y: floor(x, z), k: 1, off: 0, from: [x, z], to: [x, z], yaw: me.yaw, lift: 0 }; });
-  const clear = (a, b) => { for (let i = 1; i < 8; i++) if (!walkable(a.x + (b.x - a.x) * i / 8, a.z + (b.z - a.z) * i / 8, 0.3)) return false; return abs(a.z - BRIDGE.z) > 0.8 && (a.z - BRIDGE.z) * (b.z - BRIDGE.z) > 0; };
-  function plan(far) {
-    for (let n = 0; n < 12; n++) {
-      if (r() < 0.13 || n > 7) { const p = bank(-me.side, me.z + (r() - 0.5)); if (p && hypot(p.x - me.x, p.z - me.z) < 4.2) return { ...p, how: 'hop' }; }
-      const walk = !far && r() < 0.42; let z = me.z + me.dir * (walk ? 0.6 + r() * 0.8 : 1.1 + r() * 0.9); if (abs(z - BRIDGE.z) < 0.9) z = BRIDGE.z + me.dir * 0.95;
-      const p = z > -9.5 && z < 9.5 && bank(me.side, z); if (!p) { me.dir *= -1; continue; } const d = hypot(p.x - me.x, p.z - me.z); if (d > 2.9 || d < 0.3) { me.dir *= n % 2 ? -1 : 1; continue; }
-      return { ...p, how: walk && clear(me, p) ? 'walk' : 'hop' };
-    } return null;
+  const r = rng(seed), at = bank(-1, 5.2), me = { x: at.x, z: at.z, y: floor(at.x, at.z), yaw: 0.9, side: -1, dir: -1, mode: 'sit', t: 0, wait: 4, calm: 12, nose: 0.42, dip: 0.1, vn: 0, vd: 0, u: 0, goal: null, hops: 0, walks: 0, steps: 0, crossings: 0, landed: 0, avoid: null };
+  const spot = ([lx, lz], x, z, y) => { const X = x + (lx * cos(y) + lz * sin(y)) * SIZE, Z = z + (lz * cos(y) - lx * sin(y)) * SIZE; return { x: X, z: Z, y: floor(X, Z), yaw: y }; };
+  me.feet = HOME.map(h => ({ ...spot(h, me.x, me.z, me.yaw), k: 1, q: 1, lift: 0 }));
+  const clear = (a, b) => { for (let i = 1; i < 9; i++) if (!walkable(a.x + (b.x - a.x) * i / 8, a.z + (b.z - a.z) * i / 8, 0.3)) return false; return height(b.x, b.z) > -0.36 && abs(a.z - BRIDGE.z) > 0.8 && (a.z - BRIDGE.z) * (b.z - BRIDGE.z) > 0; };
+  const facing = p => wrap(atan2(p.x - me.x, p.z - me.z) - me.yaw);
+  function walkTo() { // 물가를 따라 세 걸음 안쪽
+    for (let n = 0; n < 8; n++) { const z = me.z + me.dir * (0.6 + 0.5 * r()), p = abs(z) < 9.5 && bank(me.side, z), d = p ? hypot(p.x - me.x, p.z - me.z) : 0, k = min(1, REACH / d), q = p && { x: me.x + (p.x - me.x) * k, z: me.z + (p.z - me.z) * k, side: me.side, how: 'walk' }; if (d > 0.4 && clear(me, q)) return q; if (n % 2) me.dir *= -1; } return null;
   }
-  me.go = far => { if (me.mode === 'hop' || me.mode === 'ready') return; me.goal = plan(far); if (me.goal) { me.mode = 'turn'; me.t = 0; me.left = far ? 1 : max(me.left, 1); } };
-  const STEP = 0.18, veer = (rate, k, dt) => { me.w += (rate - me.w) * (1 - exp(-dt * k)); me.yaw += me.w * dt; };
-  function step(f, i, dt, vx, vz, gap) { // 제자리에서 벗어난 발을 대각선 짝끼리 옮긴다
-    if (f.k < 1) { f.k = min(1, f.k + dt / STEP); const e = smooth(0, 1, f.k); f.x = f.from[0] + (f.to[0] - f.from[0]) * e; f.z = f.from[1] + (f.to[1] - f.from[1]) * e; f.lift = sin(PI * f.k) ** 2 * 0.1; f.y = floor(f.x, f.z); f.yaw += wrap(me.yaw - f.yaw) * (f.k < 1 ? 1 - exp(-dt * 18) : 1); return; }
-    f.lift = 0; const [tx, tz] = toWorld(...HOME[i], me.yaw + me.w * STEP * 1.5, me.x + vx * STEP * 1.5, me.z + vz * STEP * 1.5), pair = (i === 0 || i === 3) ? [1, 2] : [0, 3]; // 한 걸음 뒤의 몸이 있을 자리를 딛는다
-    f.off = hypot(tx - f.x, tz - f.z); // 더 뒤처진 짝이 먼저 디딘다
-    if (f.off > gap && pair.every(j => me.feet[j].k >= 1 && !(me.feet[j].off > max(f.off, me.feet[3 - i].off)))) { f.from = [f.x, f.z]; f.to = [tx, tz]; f.k = 0; }
+  function hopTo(far) { // 몸길이의 한 배 반에서 두 배 반. 놀랐으면 덜 돌아도 되는 쪽으로
+    const list = []; for (let n = 0; n < 24 && list.length < (far ? 6 : 1); n++) {
+      const over = r() < 0.2, dir = far && n % 2 ? -me.dir : me.dir; let z = over ? me.z + 1.6 * (r() - 0.5) : me.z + dir * (2.3 + 1.2 * r()); if (abs(z - BRIDGE.z) < 0.95) z = BRIDGE.z + dir * 0.98;
+      const p = abs(z) < 9.5 && bank(over ? -me.side : me.side, z), d = p ? hypot(p.x - me.x, p.z - me.z) : 0; if (d > (over ? 1.6 : 2.1) && d < 4.2) list.push({ ...p, how: 'hop' }); else if (n % 3 === 2) me.dir *= -1;
+    } return list.sort((a, b) => abs(facing(a)) - abs(facing(b)))[0] ?? null;
+  }
+  me.go = far => { if (me.mode === 'hop' || me.mode === 'ready') return; if (far && me.goal?.how === 'hop') return; if (me.mode === 'sit') begin(far || me.calm <= 0 ? hopTo(far) : walkTo(), far); else me.scared = true; };
+  function begin(g, far) { me.goal = g; me.t = 0; if (!g) { me.wait = 2; return; } g.fast = far; const turn = facing(g);
+    if (abs(turn) > (g.how === 'hop' ? 0.5 : 0.35)) gait('turn', { x: me.x, z: me.z, yaw: me.yaw + max(-TURN, min(TURN, turn)) }); // 크게 돌아야 하면 먼저 제자리에서 돈다
+    else if (g.how === 'walk') gait('walk', { x: g.x, z: g.z, yaw: me.yaw + turn }); else { me.mode = 'ready'; } }
+  /** 대각선 두 발씩 많아야 세 걸음. 처음 짝은 절반, 다음 짝은 끝까지, 처음 짝이 마저 온다 */
+  function gait(mode, to) { const far = max(hypot(to.x - me.x, to.z - me.z) / REACH, abs(to.yaw - me.yaw) / TURN); me.mode = mode; me.steps = 0; me.lead = r() < 0.5 ? 0 : 1; me.plan = far > 0.5 ? [0.42, 1, 1] : [1, 1]; me.from = { x: me.x, z: me.z, yaw: me.yaw }; me.to = to; me.q = me.vq = 0; me.gap = 0; for (const f of me.feet) { f.q = 0; f.a = { ...f }; } }
+  const between = q => [me.from.x + (me.to.x - me.from.x) * q, me.from.z + (me.to.z - me.from.z) * q, me.from.yaw + (me.to.yaw - me.from.yaw) * q];
+  function pace(dt) { // 발을 옮기고, 몸은 네 발의 가운데로 실려 간다
+    const T = me.goal.fast ? FAST : SLOW, still = me.feet.every(f => f.k >= 1); me.gap = still ? me.gap + dt : 0;
+    if (me.steps < me.plan.length && (me.steps === 0 || me.gap > T * 0.12)) { const aim = me.plan[me.steps], pair = (me.steps + me.lead) % 2 ? [1, 2] : [0, 3]; for (const i of pair) { const f = me.feet[i]; f.a = { ...f }; f.b = { ...spot(HOME[i], ...between(aim)), q: aim }; f.k = i < 2 ? -0.22 : 0; } me.steps++; me.gap = 0; } // 앞발이 먼저, 뒷발이 조금 뒤따른다
+    for (const f of me.feet) if (f.k < 1) { f.k = min(1, f.k + dt / T); const k = max(0, f.k), e = smooth(0.08, 0.95, k), a = f.a, b = f.b; f.x = a.x + (b.x - a.x) * e; f.z = a.z + (b.z - a.z) * e; f.y = a.y + (b.y - a.y) * e; f.yaw = a.yaw + wrap(b.yaw - a.yaw) * e; f.q = a.q + (b.q - a.q) * e; f.lift = sin(PI * k) ** 1.5 * 0.13; if (f.k === 1) f.lift = 0; }
+    const q = me.feet.reduce((s, f) => s + f.q, 0) / 4; me.vq += ((q - me.q) * 220 - me.vq * 28) * dt; me.q += me.vq * dt; [me.x, me.z, me.yaw] = between(me.q);
+    return me.steps === me.plan.length && still && abs(1 - me.q) < 0.004 && abs(me.vq) < 0.05;
   }
   me.step = dt => {
-    me.t += dt; me.landed = 0; let vx = 0, vz = 0; const g = me.goal, turn = g ? wrap(atan2(g.x - me.x, g.z - me.z) - me.yaw) : 0;
-    if (me.mode === 'sit') { veer(0, 12, dt); if (me.t > me.wait) { if (me.left <= 0) me.left = 1 + (r() * 3 | 0); me.go(); if (me.mode === 'sit') me.t = 0; } }
-    else if (me.mode === 'turn') { veer(max(-1.25, min(1.25, turn * 3.5)), 9, dt); if (abs(turn) < 0.05) { const a = me.avoid; if (a && hypot(a.x - g.x, a.z - g.z) < 1.3) { me.mode = 'sit'; me.t = 0; me.wait = 1.5; } else { me.mode = g.how === 'walk' ? 'walk' : 'ready'; me.t = 0; } } } // 개미가 있는 곳으로는 뛰지 않는다
-    else if (me.mode === 'walk') { veer(max(-1, min(1, turn * 3)), 8, dt); const d = hypot(g.x - me.x, g.z - me.z), v = 0.55 * smooth(0, 0.25, me.t) * smooth(0, 0.2, d + 0.03); vx = sin(me.yaw) * v; vz = cos(me.yaw) * v; me.x += vx * dt; me.z += vz * dt; if (d < 0.07 || me.t > 6) { me.walks++; done(); } }
-    else if (me.mode === 'ready') { veer(0, 12, dt); if (me.t > 0.34 && (me.feet.every(f => f.k >= 1 && f.off < 0.11) || me.t > 1.5)) { me.mode = 'hop'; me.t = 0; me.a = { x: me.x, z: me.z, y: me.y, dip: me.dip, nose: me.nose }; me.land = HOME.map(h => { const [x, z] = toWorld(...h, me.yaw, g.x, g.z); return { x, z, y: floor(x, z) }; }); me.far = hypot(g.x - me.x, g.z - me.z); me.T = 0.42 + 0.09 * me.far; me.gy = me.land.reduce((q, f) => q + f.y, 0) / 4; } }
+    me.t += dt; me.calm -= dt; me.landed = 0; const g = me.goal;
+    if (me.mode === 'sit') { if (g ? me.t > (g.fast ? 0.05 : 0.5) : me.t > me.wait) { if (g) begin(g, g.fast); else me.go(); } }
+    else if (me.mode === 'turn' || me.mode === 'walk') { if (pace(dt)) { me.yaw = wrap(me.yaw); if (me.scared) { me.scared = false; me.mode = 'sit'; begin(hopTo(true), true); } else if (me.mode === 'turn') { me.mode = 'sit'; me.t = 0; } else { me.walks++; rest(6 + 8 * r()); } } }
+    else if (me.mode === 'ready') { const a = me.avoid; if (a && hypot(a.x - g.x, a.z - g.z) < 1.3) rest(2); else if (me.t > 0.34) { me.mode = 'hop'; me.t = 0; const yaw = me.yaw + facing(g); me.a = { x: me.x, z: me.z, y: me.y, dip: me.dip, nose: me.nose, yaw: me.yaw, to: yaw }; me.land = HOME.map(h => spot(h, g.x, g.z, yaw)); me.far = hypot(g.x - me.x, g.z - me.z); me.T = 0.4 + 0.085 * me.far; me.gy = me.land.reduce((q, f) => q + f.y, 0) / 4; } } // 개미가 있는 곳으로는 뛰지 않는다
     else if (me.mode === 'hop') {
       const w = min(1, me.t / me.T), u = me.u = w < 0.2 ? w * w / 0.36 : (w - 0.1) / 0.9, a = me.a; // 다리로 미는 동안 빨라지고, 뜬 뒤에는 고르게 난다
-      me.x = a.x + (g.x - a.x) * u; me.z = a.z + (g.z - a.z) * u; me.y = a.y + (me.gy - a.y) * u + (0.3 + 0.25 * me.far + (abs(a.z - BRIDGE.z) < 2.2 && (a.z - BRIDGE.z) * (g.z - BRIDGE.z) < 0 ? 0.5 : 0)) * 4 * u * (1 - u);
+      me.x = a.x + (g.x - a.x) * u; me.z = a.z + (g.z - a.z) * u; me.yaw = a.yaw + (a.to - a.yaw) * smooth(0, 0.45, u); me.y = a.y + (me.gy - a.y) * u + (0.35 + 0.2 * me.far + (abs(a.z - BRIDGE.z) < 3.4 && (a.z - BRIDGE.z) * (g.z - BRIDGE.z) < 0 ? 0.5 : 0)) * 4 * u * (1 - u);
+      for (const f of me.feet) f.yaw = a.yaw + (a.to - a.yaw) * smooth(0.1, 0.48, u);
       me.dip = a.dip * (1 - smooth(0, 0.16, u)); me.nose = a.nose + (0.55 - a.nose) * smooth(0, 0.2, u) - 0.72 * smooth(0.22, 0.95, u);
-      if (u >= 1) { me.feet.forEach((f, i) => { Object.assign(f, me.land[i], { k: 1, off: 0, lift: 0, yaw: me.yaw }); }); if (g.side !== me.side) { me.side = g.side; me.crossings++; } me.hops++; me.landed = me.far; me.vd = 1.1; me.vn = 0; done(); }
+      if (u >= 1) { me.yaw = wrap(me.yaw); me.feet.forEach((f, i) => Object.assign(f, me.land[i], { yaw: me.yaw, k: 1, lift: 0 })); if (g.side !== me.side) { me.side = g.side; me.crossings++; } me.hops++; me.landed = me.far; me.vd = 1.1; me.vn = 0; me.calm = 22 + 16 * r(); rest(9 + 7 * r()); } // 한 번 뛰면 한참 쉰다
     }
-    if (me.mode !== 'hop') { me.u = 0; me.feet.forEach((f, i) => step(f, i, dt, vx, vz, me.mode === 'walk' ? 0.2 : me.mode === 'turn' ? 0.16 : 0.1)); const y = me.feet.reduce((s, f) => s + f.y, 0) / 4; me.y += (y - me.y) * (1 - exp(-dt * 14)); }
-    else return; const [nose, dip] = me.mode === 'walk' ? [0.2, 0.05] : me.mode === 'ready' ? [0.16, 0.14] : [0.42, 0.1]; // 몸은 용수철에 매단 듯 자리를 잡는다. 내려앉으면 푹 꺼졌다 돌아온다
-    me.vn += ((nose - me.nose) * 130 - me.vn * 17) * dt; me.nose += me.vn * dt; me.vd += ((dip - me.dip) * 170 - me.vd * 19) * dt; me.dip = min(0.2, me.dip + me.vd * dt);
+    if (me.mode === 'hop') return; me.u = 0; const y = me.feet.reduce((s, f) => s + f.y, 0) / 4; me.y += (y - me.y) * (1 - exp(-dt * 14));
+    const [nose, dip] = me.mode === 'walk' ? [0.26, 0.05] : me.mode === 'turn' ? [0.34, 0.07] : me.mode === 'ready' ? [0.16, 0.14] : [0.42, 0.1]; // 몸은 용수철에 매단 듯 자리를 잡는다. 내려앉으면 푹 꺼졌다 돌아온다
+    me.vn += ((nose - me.nose) * 90 - me.vn * 17) * dt; me.nose += me.vn * dt; me.vd += ((dip - me.dip) * 130 - me.vd * 19) * dt; me.dip = min(0.2, me.dip + me.vd * dt);
   };
-  function done() { me.left--; me.mode = 'sit'; me.t = 0; me.goal = null; me.wait = me.left > 0 ? 0.35 + r() * 0.9 : 5 + r() * 9; }
+  function rest(wait) { me.mode = 'sit'; me.t = 0; me.goal = null; me.wait = wait; }
   return me;
 }
 
