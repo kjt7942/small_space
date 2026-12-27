@@ -39,13 +39,13 @@ export function swim(n = 27, seed = 5) {
 // ---- 생김새. 종마다 옆모습(위, 아래, 너비), 지느러미, 빛깔이 다르다. L = 몸통이 끝나고 꼬리지느러미가 시작되는 곳 ----
 const W = 2048, H = 1024, SKIN = 768, EYE = [1916, 900], uv = (x, y) => [x / W, 1 - y / H], FINS = { dorsal: [10, 330], anal: [340, 560], tail: [570, 1330], arm: [1340, 1560], belly: [1570, 1750] };
 const SHAPE = {
-  bitterling: { L: 0.79, eye: [0.032, 0.02], rows: 11, // 각시붕어: 납작하고 높은 몸, 작은 입, 긴 등지느러미와 뒷지느러미
-    top: [[0, 0.018], [0.03, 0.040], [0.09, 0.078], [0.2, 0.135], [0.36, 0.172], [0.52, 0.143], [0.68, 0.078], [0.79, 0.052]], low: [[0, -0.004], [0.03, -0.028], [0.09, -0.066], [0.2, -0.122], [0.36, -0.160], [0.5, -0.140], [0.66, -0.074], [0.79, -0.048]], wide: [[0, 0.016], [0.03, 0.034], [0.09, 0.052], [0.2, 0.066], [0.36, 0.064], [0.55, 0.044], [0.7, 0.022], [0.79, 0.009]],
+  bitterling: { L: 0.79, eye: [0.031, 0.012], rows: 18, // 각시붕어: 납작하고 높은 몸, 작은 입, 긴 등지느러미와 뒷지느러미
+    top: [[0, 0.004], [0.03, 0.030], [0.09, 0.070], [0.2, 0.124], [0.35, 0.164], [0.5, 0.138], [0.67, 0.074], [0.79, 0.050]], low: [[0, -0.018], [0.03, -0.040], [0.09, -0.074], [0.2, -0.120], [0.36, -0.152], [0.5, -0.132], [0.66, -0.066], [0.79, -0.046]], wide: [[0, 0.016], [0.03, 0.034], [0.09, 0.052], [0.2, 0.066], [0.36, 0.064], [0.55, 0.044], [0.7, 0.022], [0.79, 0.009]],
     dorsal: [0.36, 0.65, 0.125, 0.07], anal: [0.47, 0.68, -0.115, 0.05], tail: (s, v) => [0.055 + 0.105 * v ** 0.8, 0.125 + 0.085 * Math.abs(s) ** 1.6], flow: 0.7 },
-  guppy: { L: 0.60, eye: [0.028, 0.012], rows: 9, // 구피 수컷: 가는 몸, 돛 같은 등지느러미, 부채꼴 꼬리
+  guppy: { L: 0.60, eye: [0.028, 0.012], rows: 11, // 구피 수컷: 가는 몸, 돛 같은 등지느러미, 부채꼴 꼬리
     top: [[0, 0.018], [0.03, 0.030], [0.1, 0.050], [0.2, 0.060], [0.34, 0.056], [0.48, 0.045], [0.6, 0.042]], low: [[0, 0.004], [0.03, -0.018], [0.1, -0.048], [0.2, -0.064], [0.32, -0.056], [0.46, -0.042], [0.6, -0.039]], wide: [[0, 0.018], [0.03, 0.031], [0.1, 0.044], [0.2, 0.048], [0.34, 0.036], [0.48, 0.021], [0.6, 0.009]],
     dorsal: [0.31, 0.42, 0.135, 0.22], anal: [0.34, 0.39, -0.055, 0.07], tail: (s, v) => [0.040 + 0.165 * v ** 0.85, 0.385 - 0.035 * s * s], flow: 2.2 },
-  hen: { L: 0.75, eye: [0.031, 0.016], rows: 10, // 구피 암컷: 배가 부르고 수수하다
+  hen: { L: 0.75, eye: [0.031, 0.016], rows: 11, // 구피 암컷: 배가 부르고 수수하다
     top: [[0, 0.018], [0.03, 0.034], [0.1, 0.060], [0.24, 0.078], [0.42, 0.070], [0.6, 0.049], [0.75, 0.043]], low: [[0, 0.004], [0.03, -0.022], [0.1, -0.066], [0.26, -0.120], [0.4, -0.108], [0.54, -0.058], [0.75, -0.040]], wide: [[0, 0.02], [0.03, 0.038], [0.1, 0.056], [0.26, 0.078], [0.42, 0.062], [0.58, 0.028], [0.75, 0.009]],
     dorsal: [0.44, 0.54, 0.09, 0.07], anal: [0.48, 0.55, -0.07, 0.05], tail: (s, v) => [0.042 + 0.07 * v ** 0.8, 0.235 - 0.03 * s * s], flow: 1 },
 };
@@ -55,15 +55,23 @@ const inFin = (g, name, draw) => { const [a, b] = FINS[name]; g.save(); g.beginP
 const band = (g, name, v0, v1, c, o) => inFin(g, name, (a, b, y0, y1) => { const f = g.createLinearGradient(0, y0 + (y1 - y0) * v0, 0, y0 + (y1 - y0) * v1); f.addColorStop(0, rgba(c, 0)); f.addColorStop(0.3, rgba(c, o)); f.addColorStop(0.7, rgba(c, o)); f.addColorStop(1, rgba(c, v1 >= 1 ? o : 0)); g.fillStyle = f; g.fillRect(a, y0 + (y1 - y0) * v0, b - a, (y1 - y0) * (v1 - v0)); });
 /** 뱀 무늬처럼 구불구불 이어지는 그물 */
 const snake = (g, r, x0, x1, y0, y1, n, c, w) => { g.strokeStyle = c; g.lineCap = 'round'; for (let i = 0; i < n; i++) { let x = x0 + (x1 - x0) * r(), y = y0 + (y1 - y0) * r(), a = r() * 7; g.lineWidth = w * (0.6 + 0.8 * r()); g.beginPath(); g.moveTo(x, y); for (let k = 0; k < 5; k++) { a += (r() - 0.5) * 2.6; x += cos(a) * w * 2.6; y += sin(a) * w * 2.2; g.lineTo(x, y); } g.stroke(); } };
+/** 몸 가운데에서 가늘게 시작해 꼬리자루에서 굵어지는 형광 하늘색 줄 */
+const glowLine = (g, o) => { for (const [w, c, k] of [[26, '20,110,160', 0.45], [13, '24,204,232', 1], [4.5, '180,255,255', 0.85]]) { const f = g.createLinearGradient(1130, 0, 1420, 0); f.addColorStop(0, rgba(c, 0)); f.addColorStop(1, rgba(c, k * o)); g.fillStyle = f; g.beginPath(); g.moveTo(1130, 372); g.quadraticCurveTo(1500, 372 - w * 0.7, W, 372 - w * 1.7); g.lineTo(W, 372 + w * 1.7); g.quadraticCurveTo(1500, 372 + w * 0.7, 1130, 372); g.fill(); } };
+const goldBelly = (g, o) => { glow(g, 620, 780, 760, 250, '242,184,14', o); glow(g, 210, 640, 330, 220, '244,158,24', o); };
+/** 뒤 옆구리 비늘 끝의 보랏빛, 앞쪽의 푸른 잔빛 */
+const shimmer = (g, r, o) => scales(18, (x, y, a, b) => { const k = Math.exp(-(((x - 1450) / 420) ** 2) - ((y - 560) / 130) ** 2), q = Math.exp(-(((x - 900) / 420) ** 2) - ((y - 420) / 170) ** 2); for (const [m, c] of [[k, r() < 0.7 ? '206,132,246' : '120,160,255'], [q * 0.55, r() < 0.6 ? '120,190,230' : '176,150,236']]) if (m > 0.12) { g.strokeStyle = rgba(c, m * o * (0.5 + 0.5 * r())); g.lineWidth = 8; g.beginPath(); g.ellipse(x - 4, y, a, b * 0.8, 0, -0.9, 0.9); g.stroke(); } });
+/** 진주빛 볼 */
+const pearl = (g, r) => { glow(g, 340, 390, 140, 170, '240,242,236', 0.9); for (let i = 0; i < 26; i++) glow(g, 230 + 230 * r(), 290 + 260 * r(), 16 + 26 * r(), 14 + 26 * r(), ['150,226,206', '240,176,196', '255,214,120', '255,255,255'][r() * 4 | 0], 0.5); };
 const wildBack = [[0, 74, 70, 46], [0.1, 120, 112, 74], [0.3, 172, 164, 118], [0.5, 206, 202, 172], [1, 246, 242, 226]];
 /** 품종: shape, size, 등에서 배로 가는 빛깔, 지느러미 막의 빛깔과 진하기, 그 위의 무늬 */
 export const KINDS = [
-  { name: '각시붕어 수컷', shape: 'bitterling', size: 0.45, back: [[0, 58, 74, 66], [0.12, 98, 118, 104], [0.3, 176, 178, 172], [0.5, 232, 190, 186], [0.72, 246, 150, 128], [1, 255, 176, 120]], fin: ['250,176,92', 0.62], art(g) {
-    glow(g, 640, 300, 60, 90, '40,96,150', 0.75); const s = g.createLinearGradient(820, 0, 1500, 0); s.addColorStop(0, 'rgba(20,150,170,0)'); s.addColorStop(1, 'rgba(14,132,176,.95)'); g.fillStyle = s; g.beginPath(); g.moveTo(820, 392); g.quadraticCurveTo(1400, 330, W, 344); g.lineTo(W, 424); g.quadraticCurveTo(1400, 420, 820, 400); g.fill(); glow(g, 900, 560, 520, 190, '255,96,92', 0.42); // 어깨 점, 꼬리로 갈수록 굵어지는 청록 줄, 붉은 혼인색
-    for (const f of ['dorsal', 'anal']) { band(g, f, 0.18, 0.5, '232,62,40', 0.85); band(g, f, 0.5, 0.82, '255,214,92', 0.85); band(g, f, 0.84, 1, '18,16,20', 0.9); } inFin(g, 'tail', (a, b, y0, y1) => glow(g, (a + b) / 2, y0 + 100, 120, 190, '236,60,44', 0.85)); } },
+  { name: '각시붕어 수컷', shape: 'bitterling', size: 0.45, sheen: 0.35, back: [[0, 40, 31, 20], [0.09, 66, 55, 38], [0.2, 88, 82, 70], [0.34, 122, 122, 118], [0.5, 156, 156, 156], [0.66, 188, 182, 168], [0.82, 220, 192, 104], [1, 232, 190, 60]], fin: ['232,158,84', 0.5],
+    art(g, r) { band(g, 'dorsal', 0.5, 1, '240,96,44', 0.5); inFin(g, 'dorsal', (a, b, y0) => glow(g, a + 30, y0 + 130, 70, 150, '236,84,40', 0.6)); band(g, 'anal', 0.3, 0.8, '244,176,70', 0.4); inFin(g, 'anal', (a, b, y0, y1) => { for (let x = a; x < b; x += 12) if (r() < 0.88) speck(g, x + 5 * r(), y0 + (y1 - y0) * (0.78 + 0.06 * r()), 8 + 3 * r(), 'rgba(10,8,10,1)', 2 + r()); }); band(g, 'tail', 0, 1, '240,176,92', 0.42); inFin(g, 'tail', (a, b, y0) => { glow(g, (a + b) / 2, y0 + 50, 74, 120, '232,62,26', 0.95); }); for (const f of ['arm', 'belly']) band(g, f, -0.3, 1, '246,196,50', 0.6); },
+    face(g, r) { glowLine(g, 1.0); goldBelly(g, 0.95); // 사진의 순서대로: 금빛 배, 어깨의 주황과 옥색, 보랏빛 비늘, 하늘색 줄
+      glow(g, 575, 270, 62, 100, '240,140,84', 0.55); glow(g, 690, 350, 110, 190, '30,150,160', 0.3); shimmer(g, r, 1); pearl(g, r); } },
   { name: '코브라 구피', shape: 'guppy', size: 0.36, back: [[0, 70, 84, 34], [0.2, 150, 160, 60], [0.5, 206, 206, 96], [1, 244, 236, 170]], fin: ['250,214,52', 0.93], art(g, r) { snake(g, r, 560, W, 20, 700, 150, 'rgba(18,24,20,.85)', 13); glow(g, 760, 420, 130, 110, '255,120,30', 0.8); for (const f of ['tail', 'dorsal']) inFin(g, f, (a, b, y0, y1) => snake(g, r, a, b, y0 + 20, y1, f === 'tail' ? 90 : 34, 'rgba(16,18,24,.9)', 9)); } },
   { name: '붉은꼬리 구피', shape: 'guppy', size: 0.35, back: [[0, 62, 70, 82], [0.2, 104, 124, 142], [0.5, 176, 190, 200], [1, 236, 232, 226]], fin: ['240,34,20', 0.95], art(g, r) { glow(g, 1650, 384, 620, 420, '226,30,22', 0.95); glow(g, 900, 330, 200, 120, '40,170,220', 0.75); speck(g, 820, 520, 34, 'rgba(12,12,18,.9)'); inFin(g, 'tail', (a, b, y0, y1) => glow(g, (a + b) / 2, y1, 420, 120, '255,120,40', 0.5)); } },
-  { name: '각시붕어 암컷', shape: 'bitterling', size: 0.41, back: [[0, 86, 88, 58], [0.12, 134, 134, 96], [0.3, 196, 196, 170], [0.55, 232, 234, 226], [1, 254, 250, 236]], fin: ['244,226,150', 0.42], art(g) { const s = g.createLinearGradient(1000, 0, 1600, 0); s.addColorStop(0, 'rgba(50,130,150,0)'); s.addColorStop(1, 'rgba(40,116,144,.7)'); g.fillStyle = s; g.fillRect(1000, 366, W, 34); inFin(g, 'dorsal', (a, b, y0) => glow(g, a + 60, y0 + 120, 44, 60, '20,20,20', 0.7)); } },
+  { name: '각시붕어 암컷', shape: 'bitterling', size: 0.41, sheen: 0.4, back: [[0, 84, 78, 54], [0.12, 122, 118, 88], [0.3, 166, 170, 160], [0.55, 208, 212, 208], [1, 246, 238, 206]], fin: ['232,206,150', 0.32], art(g) { inFin(g, 'dorsal', (a, b, y0) => glow(g, a + 60, y0 + 120, 40, 56, '24,22,22', 0.6)); }, face(g, r) { glowLine(g, 0.5); goldBelly(g, 0.3); shimmer(g, r, 0.35); pearl(g, r); } },
   { name: '푸른 구피', shape: 'guppy', size: 0.35, back: [[0, 34, 62, 104], [0.2, 48, 112, 176], [0.5, 96, 176, 222], [1, 214, 232, 236]], fin: ['84,178,246', 0.92], art(g, r) { glow(g, 1500, 360, 640, 300, '22,96,226', 0.8); glow(g, 800, 460, 110, 90, '240,96,180', 0.7); for (const f of ['tail', 'dorsal']) inFin(g, f, (a, b, y0, y1) => { for (let i = 0; i < (f === 'tail' ? 420 : 110); i++) speck(g, a + (b - a) * r(), y0 + 14 + (y1 - y0) * r(), 3 + 5 * r(), 'rgba(14,26,84,.85)', 1.3); }); } },
   { name: '턱시도 구피', shape: 'guppy', size: 0.36, back: [[0, 96, 92, 74], [0.2, 164, 156, 128], [0.5, 220, 214, 194], [1, 250, 246, 236]], fin: ['250,244,232', 0.94], art(g) { const s = g.createLinearGradient(820, 0, 1080, 0); s.addColorStop(0, 'rgba(12,14,24,0)'); s.addColorStop(1, 'rgba(12,14,24,.97)'); g.fillStyle = s; g.fillRect(820, 0, W, SKIN); glow(g, 1500, 330, 420, 70, '40,120,190', 0.55); band(g, 'tail', 0.62, 1, '255,150,60', 0.8); band(g, 'dorsal', 0.5, 1, '255,150,60', 0.7); } },
   { name: '모자이크 구피', shape: 'guppy', size: 0.36, back: [[0, 72, 62, 74], [0.2, 128, 112, 124], [0.5, 200, 186, 190], [1, 246, 232, 224]], fin: ['255,120,32', 0.94], art(g, r) { glow(g, 1560, 384, 520, 300, '110,60,200', 0.75); glow(g, 820, 400, 150, 130, '40,200,160', 0.75); speck(g, 1050, 470, 30, 'rgba(10,10,16,.9)'); for (const f of ['tail', 'dorsal']) inFin(g, f, (a, b, y0, y1) => { for (let i = 0; i < (f === 'tail' ? 70 : 20); i++) { const x = a + (b - a) * r(), y = y0 + 10 + (y1 - y0) * r(), q = 9 + 15 * r(); speck(g, x, y, q, 'rgba(24,18,62,.9)', 0.8 + r()); speck(g, x, y, q * 0.45, 'rgba(70,150,230,.95)'); } }); } },
@@ -71,12 +79,12 @@ export const KINDS = [
   { name: '구피 암컷', shape: 'hen', size: 0.42, back: wildBack, fin: ['236,214,140', 0.5], art(g, r) { glow(g, 1120, 520, 110, 120, '40,34,30', 0.75); inFin(g, 'tail', (a, b, y0, y1) => glow(g, (a + b) / 2, y1 - 40, 300, 90, '250,170,60', 0.7)); } },
 ];
 const sheet = (w, h) => { const c = document.createElement('canvas'); c.width = w; c.height = h; const g = c.getContext('2d'); g.scale(w / W, h / H); return [c, g]; };
-const scales = (rows, f) => { const dy = SKIN / rows; for (let i = 40; i >= 0; i--) for (let j = 0; j <= rows; j++) f(470 + (i + j % 2 / 2) * 40, 6 + j * dy, 36, dy * 0.66); }; // 앞 비늘이 뒤 비늘을 덮도록 꼬리부터 얹는다
+const scales = (rows, f) => { const dy = SKIN / rows, dx = 440 / rows, n = 1600 / dx | 0; for (let i = n; i >= 0; i--) for (let j = 0; j <= rows; j++) f(470 + (i + j % 2 / 2) * dx, 6 + j * dy, dx * 0.9, dy * 0.66); }; // 앞 비늘이 뒤 비늘을 덮도록 꼬리부터 얹는다
 const oval = (g, x, y, a, b) => { g.beginPath(); g.ellipse(x, y, a, b, 0, 0, 7); g.fill(); }, lid = (g, x, s, w) => { g.strokeStyle = s; g.lineWidth = w; g.beginPath(); g.ellipse(x, 430, 158, 236, 0, -1.15, 1.25); g.stroke(); };
-/** 요철은 모든 품종이 함께 쓴다 */
-function relief() {
+/** 비늘과 아가미뚜껑의 요철. 비늘 줄 수가 같은 품종끼리 함께 쓴다 */
+function relief(rows) {
   const [c, h] = sheet(W / 2, H / 2); h.fillStyle = '#808080'; h.fillRect(0, 0, W, H);
-  scales(11, (x, y, a, b) => { const f = h.createLinearGradient(x - a, 0, x + a, 0); f.addColorStop(0, '#5c5c5c'); f.addColorStop(0.9, '#bcbcbc'); f.addColorStop(1, '#8a8a8a'); h.fillStyle = f; oval(h, x, y, a, b); });
+  scales(rows, (x, y, a, b) => { const f = h.createLinearGradient(x - a, 0, x + a, 0); f.addColorStop(0, '#5c5c5c'); f.addColorStop(0.9, '#bcbcbc'); f.addColorStop(1, '#8a8a8a'); h.fillStyle = f; oval(h, x, y, a, b); });
   lid(h, 334, '#2c2c2c', 12); lid(h, 316, '#d8d8d8', 16); h.strokeStyle = '#202020'; h.lineWidth = 14; h.beginPath(); h.moveTo(0, 300); h.quadraticCurveTo(60, 330, 112, 420); h.stroke(); h.fillStyle = '#808080'; h.fillRect(0, SKIN, W, H); return new THREE.CanvasTexture(c);
 }
 /** 품종 하나의 무늬. 가로는 코에서 꼬리, 세로는 등에서 배, 아래쪽은 지느러미와 눈 */
@@ -84,9 +92,10 @@ function paint(kind, seed) {
   const [c, g] = sheet(W / 2, H / 2), [q, p] = sheet(W / 2, H / 2), r = rng(seed), B = kind.back, tone = (k, m = 1) => { let i = 1; while (i < B.length - 1 && B[i][0] < k) i++; const a = B[i - 1], b = B[i], f = max(0, min(1, (k - a[0]) / (b[0] - a[0]))); return [1, 2, 3].map(n => min(255, (a[n] + (b[n] - a[n]) * f) * m) | 0).join(); };
   for (let y = 0; y < SKIN; y += 8) { g.fillStyle = p.fillStyle = `rgb(${tone(y / SKIN)})`; g.fillRect(0, y, W, 9); p.fillRect(0, y, 560, 9); }
   kind.art(g, r); // 몸 무늬 위에 비늘 결을 얹는다. 지느러미 무늬는 아래에서 다시 그린다
-  scales(11, (x, y, a, b) => { const k = y / SKIN, e = 0.42 * (1 - k * 0.6); speck(g, x + 10, y, a * 0.55, `rgba(255,255,246,${0.05 + 0.14 * r()})`, 1.1); for (const [d, w, c] of [[0, 5, rgba('24,22,18', e)], [-5, 3, `rgba(255,255,250,${0.16 + 0.14 * r()})`]]) { g.strokeStyle = c; g.lineWidth = w; g.beginPath(); g.ellipse(x + d, y, a, b * 0.86, 0, -1.05, 1.05); g.stroke(); } }); // 비늘 끝만 초승달처럼
+  const fine = 11 / SHAPE[kind.shape].rows; scales(SHAPE[kind.shape].rows, (x, y, a, b) => { const k = y / SKIN, e = 0.42 * (1 - k * 0.6); speck(g, x + 10, y, a * 0.55, `rgba(255,255,246,${0.05 + 0.14 * r()})`, 1.1); for (const [d, w, c] of [[0, 5 * fine, rgba('24,22,18', e)], [-5 * fine, 3 * fine, `rgba(255,255,250,${0.16 + 0.14 * r()})`]]) { g.strokeStyle = c; g.lineWidth = w; g.beginPath(); g.ellipse(x + d, y, a, b * 0.86, 0, -1.05, 1.05); g.stroke(); } }); // 비늘 끝만 초승달처럼
   const fade = p.createLinearGradient(400, 0, 540, 0); fade.addColorStop(0, '#000'); fade.addColorStop(1, 'rgba(0,0,0,0)'); p.globalCompositeOperation = 'destination-in'; p.fillStyle = fade; p.fillRect(0, 0, 560, SKIN); g.drawImage(q, 0, 0, W, H); // 매끈한 머리
   for (let i = 0; i < 1100; i++) speck(g, r() * (r() < 0.6 ? 560 : W), 330 * r() ** 1.8, 0.8 + 2.1 * r() ** 2, `rgba(34,28,18,${0.25 + 0.4 * r()})`);
+  kind.face?.(g, r);
   g.fillStyle = 'rgba(28,24,18,.7)'; g.fillRect(330, 0, W, 14); glow(g, 350, 420, 210, 210, '252,246,226', 0.26); lid(g, 350, 'rgba(188,92,76,.3)', 26); lid(g, 330, 'rgba(48,36,26,.6)', 9); lid(g, 321, 'rgba(255,248,226,.4)', 4);
   g.strokeStyle = 'rgba(48,30,20,.8)'; g.lineWidth = 8; g.beginPath(); g.moveTo(0, 300); g.quadraticCurveTo(60, 330, 112, 420); g.stroke(); speck(g, 92, 150, 7, 'rgba(24,16,10,.85)'); // 입과 콧구멍
   // 지느러미: 얇은 막, 품종 무늬, 끝에서 갈라지는 살
@@ -95,7 +104,7 @@ function paint(kind, seed) {
   for (let x = 10; x < 1760; x += 21) { const w = 3 * (r() - 0.5); for (const [lw, s] of [[5, 'rgba(60,44,30,.30)'], [2, 'rgba(255,246,220,.5)']]) { g.strokeStyle = s; g.lineWidth = lw; g.beginPath(); g.moveTo(x, y0); g.lineTo(x + w, y0 + 120); g.lineTo(x + w - 5, y1); g.moveTo(x + w, y0 + 120); g.lineTo(x + w + 6, y1); g.stroke(); } }
   g.globalCompositeOperation = 'destination-out'; const thin = g.createLinearGradient(0, y1 - 70, 0, y1); thin.addColorStop(0, 'rgba(0,0,0,0)'); thin.addColorStop(1, 'rgba(0,0,0,.35)'); g.fillStyle = thin; g.fillRect(0, y1 - 70, 1760, 80); for (let x = 20; x < 1760; x += 21) speck(g, x, y1 + 6, 12, '#000'); g.restore();
   // 눈: 검은 눈동자, 금빛 안테, 은빛 홍채
-  g.fillStyle = `rgb(${tone(0.1)})`; g.fillRect(1790, SKIN, 258, 256); for (const [w, v] of [[104, '#87795a'], [95, '#c9c6ae'], [78, '#b9c4bd'], [62, '#e0bd62'], [55, '#7c5a22'], [51, '#040405']]) speck(g, ...EYE, w, v); if (kind.shape === 'bitterling') glow(g, EYE[0], EYE[1] - 78, 60, 26, '220,60,36', 0.8);
+  g.fillStyle = `rgb(${tone(0.1)})`; g.fillRect(1790, SKIN, 258, 256); for (const [w, v] of kind.shape === 'bitterling' ? [[104, '#2c261d'], [92, '#5a5348'], [74, '#8f8c82'], [56, '#e6e2d2'], [48, '#050506']] : [[104, '#87795a'], [95, '#c9c6ae'], [78, '#b9c4bd'], [62, '#e0bd62'], [55, '#7c5a22'], [51, '#040405']]) speck(g, ...EYE, w, v); if (kind.shape === 'bitterling') glow(g, EYE[0], EYE[1] - 78, 60, 26, '30,26,22', 0.75);
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; return t;
 }
 function mesh(nu, nv, at, soft = () => 0) { // at(u,v) = [x,y,z, 그림x,그림y], soft = 물살에 나풀대는 정도. 10을 넘으면 노처럼 젓는 가슴지느러미
@@ -125,10 +134,10 @@ const wiggle = sh => { sh.vertexShader = BEND + sh.vertexShader.replace('#includ
 
 /** 물속에 떼를 풀어 놓는다. ripple(x,z,세기) */
 export function brookFish(scene, ripple) {
-  const school = swim(), bump = relief(), forms = {}, depth = new THREE.MeshDepthMaterial({ side: THREE.DoubleSide }); depth.onBeforeCompile = wiggle;
+  const school = swim(), bumps = {}, forms = {}, depth = new THREE.MeshDepthMaterial({ side: THREE.DoubleSide }); depth.onBeforeCompile = wiggle;
   const groups = KINDS.map((kind, i) => {
     const mine = school.fish.filter(f => f.kind === i), geo = (forms[kind.shape] ??= body(SHAPE[kind.shape])).clone(), move = new THREE.InstancedBufferAttribute(new Float32Array(mine.length * 3), 3); move.setUsage(THREE.DynamicDrawUsage); geo.setAttribute('move', move);
-    const mat = new THREE.MeshPhysicalMaterial({ map: paint(kind, 77 + i * 13), bumpMap: bump, bumpScale: 0.7, roughness: 0.36, metalness: 0, iridescence: 0.3, iridescenceIOR: 1.38, iridescenceThicknessMaximum: 420, clearcoat: 0.35, clearcoatRoughness: 0.24, side: THREE.DoubleSide, forceSinglePass: true, transparent: true, envMapIntensity: 2.1 }); mat.onBeforeCompile = wiggle;
+    const mat = new THREE.MeshPhysicalMaterial({ map: paint(kind, 77 + i * 13), bumpMap: bumps[SHAPE[kind.shape].rows] ??= relief(SHAPE[kind.shape].rows), bumpScale: 0.7, roughness: 0.36, metalness: 0, iridescence: kind.sheen ?? 0.3, iridescenceIOR: 1.38, iridescenceThicknessMaximum: 420, clearcoat: 0.35, clearcoatRoughness: 0.24, side: THREE.DoubleSide, forceSinglePass: true, transparent: true, envMapIntensity: kind.sheen ? 1.5 : 2.1 }); mat.onBeforeCompile = wiggle;
     const m = new THREE.InstancedMesh(geo, mat, mine.length); m.name = kind.name; m.castShadow = m.receiveShadow = true; m.frustumCulled = false; m.customDepthMaterial = depth; scene.add(m); return { m, mine, move };
   });
   const M = new THREE.Matrix4(), Q = new THREE.Quaternion(), E = new THREE.Euler(), P = new THREE.Vector3(), S = new THREE.Vector3();

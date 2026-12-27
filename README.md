@@ -112,6 +112,7 @@ npm run dev
 | 7 | 계절 단추, 나비와 무당벌레와 밤송이 다시 만들기 | Claude Code |
 | 8 | 송사리, 다리에서 들여다보는 시점, 물멍 | Claude Code |
 | 9 | 송사리를 각시붕어와 무늬가 다른 구피로 바꿈 | Claude Code |
+| 10 | 실물 사진을 보고 각시붕어를 다시 칠함(하늘색 줄, 금빛 배, 보랏빛 비늘, 뒷지느러미 검은 띠) | Claude Code |
 
 성능(RTX 3070 Ti, 2560x1440, 헤드리스 Chrome, GPU 완료까지 기다린 한 프레임): 기본 11.2ms, 넓게 12.3ms, 접사 11.2ms, 밤 11.0ms, 비 11.1ms. 첫 화면이 뜨기까지는 15.6초에서 5.5초로 줄였다(개발 서버, 셰이더 저장분이 없는 첫 방문, `python tools/load.py`).
 
@@ -123,6 +124,8 @@ npm run dev
 | ![비 오는 개울](docs/img/rain.jpg) | ![겨울](docs/img/winter.jpg) |
 | ![다리 밑 각시붕어와 구피](docs/img/fish.jpg) | ![호랑나비](docs/img/butterfly.jpg) |
 | ![가을](docs/img/autumn.jpg) | ![장난감 차](docs/img/toy.jpg) |
+
+![각시붕어 수컷과 암컷](docs/img/bitterling.jpg)
 
 ## 막혔던 문제와 해결
 
