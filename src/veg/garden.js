@@ -4,6 +4,7 @@ import { height, rng, clearance, mossMask, WATER_Y, WALL_Z, BROOK } from '../gro
 import { skin, instanced } from '../boong/world.js';
 import { Builder, arc, frames, grassTufts, wildflowers, ferns, deadLeaves, twigs } from '../boong/plants.js';
 import { fallenLeaves, mushrooms, silverGrass, trunks, leafFall } from '../boong/autumn.js';
+import { fungi as marasmius } from './fungi.js';
 import { ivy, ivySkin } from '../boong/ivy.js';
 import { berries, bareTwigs } from '../boong/winter.js';
 import { snowBush, greenMat } from '../boong/snowwood.js';
@@ -38,6 +39,7 @@ export function garden(scene,tufts,caps,leaves,sticks) {
   const fungi=skin(null,0);
   scatter(mushrooms(!LOW),fungi,caps);
   const autumn=skin('autumn'), oak=fallenLeaves(true,true), maple=fallenLeaves(true,false,true);
+  marasmius(scene,skin(null,.012),[oak[0],oak[1],oak[2]],skin('autumn'));
   scatter(deadLeaves(true),skin('plants'),leaves.filter((_,i)=>i%2===0));
   scatter([oak[1],oak[2],maple[3]],autumn,leaves.filter((_,i)=>i%2));
   const trunk=trunks(true,12)[0];

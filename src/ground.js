@@ -88,8 +88,12 @@ export function clearance(x, z) {
   for (const o of ROCKS) m = Math.min(m, Math.hypot(x - o.x, z - o.z) - o.r);
   return m;
 }
+// 낙엽버섯 무리: 해를 등진 바위 앞(+z)과 디딤돌 곁. 여기는 이끼가 성기고 낙엽이 쌓인다
+const by = (i, deg, kind, r, n) => { const o = ROCKS[i], a = deg * Math.PI / 180, d = o.r + r * 0.62; return { x: o.x + Math.cos(a) * d, z: o.z + Math.sin(a) * d, r, kind, n }; };
+export const FUNGI = [by(0, 78, 'orange', 0.95, 28), by(1, 100, 'pink', 0.6), by(2, 62, 'cream', 1.0, 21), by(3, 118, 'orange', 0.85), by(4, 50, 'pink', 0.55), by(5, 112, 'cream', 0.9), by(6, 40, 'orange', 0.8), by(7, 88, 'cream', 0.9), { x: -11.25, z: 3.05, r: 0.42, kind: 'pink', n: 5 }];
+const litter = (x, z) => { let m = 1; for (const o of FUNGI) { const d = Math.hypot(x - o.x, z - o.z); if (d < o.r * 1.5) m = Math.min(m, 0.05 + 0.95 * smooth(o.r * 0.8, o.r * 1.5, d)); } return m; };
 /** 이끼가 얼마나 빽빽한지 0..1 */
-export const mossMask = (x, z) => (1 - smooth(0.08, 0.5, pathMask(x, z))) * (1 - smooth(0.45, 0.8, brookMask(x, z))) * smooth(-0.05, 0.25, clearance(x, z)) * smooth(0.2, 0.36, fbm(x * 0.45 + 80, z * 0.45 + 3, 3) + 0.08);
+export const mossMask = (x, z) => litter(x, z) * (1 - smooth(0.08, 0.5, pathMask(x, z))) * (1 - smooth(0.45, 0.8, brookMask(x, z))) * smooth(-0.05, 0.25, clearance(x, z)) * smooth(0.2, 0.36, fbm(x * 0.45 + 80, z * 0.45 + 3, 3) + 0.08);
 export const onBridge = (x, z) => Math.abs(x - BRIDGE.x) < BRIDGE.half && Math.abs(z - BRIDGE.z) < BRIDGE.width;
 /** 개미가 설 수 있는가 */
 export const walkable = (x, z, r = 0.35) => x > -BOUND.x && x < BOUND.x && z > BOUND.z0 && z < BOUND.z1 && (onBridge(x, z) || (clearance(x, z) > r && height(x, z) > WATER_Y + 0.06));
