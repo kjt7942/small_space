@@ -183,6 +183,9 @@ export async function create(ctx = {}) {
       barVisible = false;
       barEl.classList.remove('show');
       hintEl.classList.remove('lifted');
+      if (barEl.contains(document.activeElement) && !document.activeElement.matches(':focus-visible')) {
+        document.activeElement.blur();
+      }
     }
   }
 

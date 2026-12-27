@@ -1,10 +1,11 @@
-import { BOUND, walkable, height, WATER_Y, onBridge, mossMask, BRIDGE } from './ground.js';
+﻿import { BOUND, walkable, height, WATER_Y, onBridge, mossMask, BRIDGE } from './ground.js';
 
 const w = 8 * BOUND.x + 1, n = w * (4 * (BOUND.z1 - BOUND.z0) + 1);
 const X = i => i % w / 4 - BOUND.x, Z = i => (i / w | 0) / 4 + BOUND.z0;
 const cost = new Uint8Array(n), parent = new Int32Array(n), dist = new Float64Array(n);
 const heap = new Int32Array(n + 1), slot = new Int32Array(n), score = new Float64Array(n);
 const dirs = [-1,1,-w,w,-w-1,-w+1,w-1,w+1];
+const neighbors = new Int32Array(n*8);
 
 // 물가에 여유를 두고 다리 입구 양쪽은 중앙으로 유도한다.
 for (let i = 0; i < n; i++) {
@@ -14,7 +15,17 @@ for (let i = 0; i < n; i++) {
     if (Math.abs(z - BRIDGE.z) < .12) cost[i] = 1;
   } else if (height(x,z) > WATER_Y + .26) cost[i] = mossMask(x,z) > .45 ? 2 : 1;
 }
+for (let i=0;i<n;i++) if(cost[i]) {
+  for (let k=0;k<8;k++) {
+    const dir=dirs[k], j=i+dir;
+    if (!cost[j]) continue;
+    if (k>=4 && (!cost[i+Math.sign(dir)*w] || !cost[j-Math.sign(dir)*w])) continue;
+    neighbors[i*8+k]=j;
+  }
+}
 function nearest(x,z) {
+  const ix=Math.round((x+BOUND.x)*4), iz=Math.round((z-BOUND.z0)*4);
+  if (ix>=0 && ix<w && cost[iz*w+ix]) return iz*w+ix;
   let best = Infinity, id;
   for (let i = 0; i < n; i++) if (cost[i]) {
     const d = (X(i)-x)**2 + (Z(i)-z)**2;
@@ -60,11 +71,10 @@ export function route(x,z,tx,tz) {
       put(k,heap[j]); k=j;
     }
     put(k,last); slot[i] = -1;
-    for (const dir of dirs) {
-      const j = i+dir, diagonal = Math.abs(dir)!==1 && Math.abs(dir)!==w;
-      if (!cost[j] || slot[j]<0) continue;
-      if (diagonal && (!cost[i+Math.sign(dir)*w] || !cost[j-Math.sign(dir)*w])) continue;
-      const d = dist[i]+cost[j]*(diagonal ? Math.SQRT2 : 1);
+    for (let m=0;m<8;m++) {
+      const j=neighbors[i*8+m];
+      if (!j || slot[j]<0) continue;
+      const d=dist[i]+cost[j]*(m>=4?Math.SQRT2:1);
       if (d < dist[j]) push(j,d,i);
     }
   }

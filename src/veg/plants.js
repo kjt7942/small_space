@@ -1,19 +1,21 @@
+import { skin } from '../boong/world.js';
 import { garden } from './garden.js';
 import * as T from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
-import { rng, height, clearance, pathMask, BRIDGE, noise } from '../ground.js';
+import { rng, height, clearance, pathMask, BRIDGE, WELL, TOY, BUTTON, noise } from '../ground.js';
 
 const V = (x,y,z)=>new T.Vector3(x,y,z), tau = Math.PI*2;
 const radial = (a,r,y)=>V(Math.cos(a)*r,y,Math.sin(a)*r);
 
 // 줄기와 갓, 잎맥은 한 포기 안에서 정점색을 공유한다.
 function shape() {
-  const points = [], colors = [], indices = [];
+  const points = [], colors = [], indices = [], uv = [];
   function grid(rows,cols,sample) {
     const first = points.length/3;
     for(let i=0;i<=rows;i++) for(let j=0;j<=cols;j++) {
       const [p,c,k=1] = sample(i/rows,j/cols,i,j);
       points.push(p.x,p.y,p.z);
+      uv.push(j/cols,i/rows);
       const col = new T.Color(c).multiplyScalar(k);
       colors.push(col.r,col.g,col.b);
       if(i && j) {
@@ -35,6 +37,7 @@ function shape() {
     const g = new T.BufferGeometry();
     g.setAttribute('position',new T.Float32BufferAttribute(points,3));
     g.setAttribute('color',new T.Float32BufferAttribute(colors,3));
+    g.setAttribute('uv',new T.Float32BufferAttribute(uv,2));
     g.setIndex(indices);
     g.computeVertexNormals();
     return g;
@@ -59,8 +62,11 @@ function liverwort() {
       .add(radial(a+1.57,(u-.5)*(.05+.32*t),0)),0x689341,(.39+.64*t)*(u===.5?.62:1)]);
   }
   g.stalk(4,6,t=>V(.11*t*t,.76*t,0),()=>.017,()=>0x819544);
-  g.grid(4,32,(t,u)=>[radial(tau*u,t*(.19+.042*Math.cos(8*tau*u)),.79-.11*t*t)
-    .add(V(.11,0,0)),0x92b344,.81+.18*Math.cos(8*tau*u)]);
+  g.grid(5,64,(t,u)=>{
+    const groove=(.5-.5*Math.cos(8*tau*u))**2;
+    return [radial(tau*u,t*(.215-.119*groove),.79-.12*t*t-.035*groove*t)
+      .add(V(.11,0,0)),0x586b3d,.78-.32*groove];
+  });
   return g.finish();
 }
 
@@ -70,7 +76,7 @@ function wood(radius,length,detail) {
   const bark = (t,u)=>1+.08*(noise(7*t,56*u)-.5)+.044*Math.sin(113*u+3*t)+.034*Math.sin(201*u+4*t)+.031*Math.sin(31*u+t);
   g.grid(detail,detail*2,(t,u)=>{
     const a=tau*u,r=radius*bark(t,u);
-    return [axis(t).add(V(0,r*Math.sin(a),r*Math.cos(a))),0x624429,
+    return [axis(t).add(V(0,r*Math.sin(a),r*Math.cos(a))),detail>3?0xe2d3b8:0x624429,
       .29+.29*Math.cos(201*u+4*t)+.83*noise(t*13,u*71)+.37*noise(t*57,u*153)];
   });
   for(const end of [0,1]) g.grid(4,detail*2,(t,u)=>[axis(end)
@@ -78,7 +84,7 @@ function wood(radius,length,detail) {
   return g.finish();
 }
 
-export async function plants(scene,patches,foliage) {
+export async function plants(scene,patches,foliage,winter) {
   const rand=rng(713), batches=new Map(), obj=new T.Object3D();
   const dry=new T.MeshStandardMaterial({vertexColors:true,side:T.DoubleSide,roughness:.91});
   const green=foliage(), capsule=spore(), liver=liverwort();
@@ -106,11 +112,15 @@ export async function plants(scene,patches,foliage) {
     const variants=scans.scene.children.filter(m=>m.name.startsWith(name));
     for(let i=0;i<99;i++) {
       const x=rand()*34-17,z=rand()*26-14.4;
-      if(height(x,z)<-.3 || clearance(x,z)<.21 || pathMask(x,z)>.04) continue;
+      if(height(x,z)<-.3 || clearance(x,z)<.35 || pathMask(x,z)>.04) continue;
       const fern=name==='fern_02';
       if(fern && Math.abs(x)<9 && z>-7) continue;
       if(!fern && Math.abs(x)<5 && z>-5 && rand()<.85) continue;
       const size=(fern?4.3:6.1)*(.7+rand()*.76);
+      // 뿌리가 밖에 있어도 긴 고사리 잎이 우물 안으로 뻗는 것을 막는다.
+      const radius=size*(fern?.54:.17);
+      if([WELL,TOY,BUTTON].some(o=>Math.hypot(x-o.x,z-o.z)<o.r+radius)) continue;
+      if(winter && i%3!==0) continue;
       put(variants[i%variants.length].geometry,mat,x,height(x,z)-.04,z,size,0xd9ddb7);
     }
   }
@@ -118,6 +128,7 @@ export async function plants(scene,patches,foliage) {
   for(const {items} of patches.values()) for(const [matrix] of items) {
     const {x,y,z}=new T.Vector3().setFromMatrixPosition(matrix);
     const h=new T.Vector3().setFromMatrixScale(matrix).y;
+    if(clearance(x,z)<.35) continue;
     if(noise(x*.69+31,z*.69)>.68 && rand()<.19)
       for(let k=0;k<3;k++) put(capsule,green,x+rand()*.18,y,z+rand()*.18,h*(.71+.62*rand()));
     if(rand()<.042) tufts.push([x,z,.85+rand()*(z<-6 || Math.abs(x)>8?1.78:1)]);
@@ -129,7 +140,11 @@ export async function plants(scene,patches,foliage) {
     if(y<-.39 || clearance(x,z)<0 || pathMask(x,z)<rand()*.68) continue;
     const r=rand();
     if(r<.06) leaves.push([x,z,.27+rand()*.52]);
-    else if(r<.105) sticks.push([x,z,.53+.57*rand()]);
+    else if(r<.105) {
+      const size=.53+.57*rand(), angle=rand()*tau;
+      if([-1,-.5,0,.5,1].every(t=>pathMask(x+t*size*Math.cos(angle),z-t*size*Math.sin(angle))<.4))
+        sticks.push([x,z,size,y,angle]);
+    }
     else if(r<.23) put(needle,dry,x,y+.018,z,.32+rand()*.81);
     else {
       const s=.017+.098*rand()**3,seed=r<.33;
@@ -137,12 +152,29 @@ export async function plants(scene,patches,foliage) {
     }
   }
   const b=BRIDGE;
-  put(wood(b.width,b.half*2,80),dry,b.x,b.y-b.width,b.z,1,0xffffff,1,1,0);
+  const {map,normalMap}=skin('bark');
+  const bark=new T.MeshStandardMaterial({map,normalMap,side:T.DoubleSide,vertexColors:true,roughness:.92});
+  put(wood(b.width,b.half*2,64),bark,b.x,b.y-b.width,b.z,1,0xffffff,1,1,0);
+  const culled=[];
   for(const [geometry,{mat,items}] of batches) {
     const mesh=new T.InstancedMesh(geometry,mat,items.length);
     items.forEach(([matrix,color],i)=>{mesh.setMatrixAt(i,matrix);mesh.setColorAt(i,color);});
     mesh.castShadow=mesh.receiveShadow=true;
     scene.add(mesh);
+    if(items.length<4) continue;
+    geometry.computeBoundingSphere();
+    mesh.frustumCulled=false;
+    const spheres=items.map(([matrix])=>geometry.boundingSphere.clone().applyMatrix4(matrix));
+    culled.push(view=>{
+      mesh.count=0;
+      items.forEach(([matrix,color],i)=>{
+        if(!view.intersectsSphere(spheres[i])) return;
+        mesh.setMatrixAt(mesh.count,matrix);
+        mesh.setColorAt(mesh.count++,color);
+      });
+      mesh.visible=mesh.count>0;
+      mesh.instanceMatrix.needsUpdate=mesh.instanceColor.needsUpdate=true;
+    });
   }
-  return garden(scene,tufts,caps,leaves,sticks);
+  return { season:garden(scene,tufts,caps,leaves,sticks,winter), cull:view=>culled.forEach(fn=>fn(view)) };
 }

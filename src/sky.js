@@ -10,7 +10,7 @@ const DAY = [
   [0, -28, 48, C(.42, .62, 1.0), .05, C(.035, .06, .13), C(.006, .010, .022), .05, 1.25, 1],
   [5.2, -40, 34, C(.24, .32, .50), .05, C(.06, .09, .17), C(.014, .022, .04), .08, 1.2, 1],
   [6.6, -58, 17, C(3.6, 2.3, 1.45), .22, C(.16, .19, .27), C(.12, .115, .11), .30, 1.05, .15],
-  [8.5, -48, 32, C(11.5, 8.9, 5.8), .30, C(.12, .17, .20), C(.17, .19, .13), .26, .98, 0],
+  [8.5, -48, 32, C(11.5, 8.9, 5.8), .30, C(.12, .17, .20), C(.12, .14, .10), .26, .98, 0],
   [12.5, -22, 56, C(12.5, 11.0, 8.6), .36, C(.13, .18, .18), C(.15, .19, .13), .13, .92, 0],
   [15.5, 30, 38, C(11.5, 8.8, 5.6), .30, C(.12, .15, .17), C(.18, .17, .11), .20, .96, 0],
   [17.4, 52, 16, C(8.6, 4.9, 2.3), .24, C(.13, .12, .18), C(.10, .065, .045), .15, 1.05, .25],
@@ -44,7 +44,7 @@ export function createSky({ scene, renderer }, post) {
     scene.environmentIntensity = m(4) * (1 - 0.15 * rain); sky.color.lerpColors(a[5], b[5], k).multiplyScalar(6); sky.intensity = 1; sky.groundColor.setRGB(.05, .04, .02).multiplyScalar(m(4) * 2);
     h1.lerpColors(a[6], b[6], k); post.S.haze.value.copy(h1); post.S.hazeK.value = 0.0035 + 0.012 * rain; scene.background.copy(h1).multiplyScalar(1.6);
     s.lamp = m(9); lamp.intensity = 3.1 * s.lamp; lamp.castShadow = lamp.visible = s.lamp > 0.02; s.night = 1 - THREE.MathUtils.smoothstep(m(4), 0.05, 0.2);
-    post.S.beam.value.copy(col).multiplyScalar(m(7) * 0.011 * (1 - rain * 0.7)); renderer.toneMappingExposure = m(8); sway.uniforms.open.value = rain * 0.7;
+    post.S.beam.value.copy(col).multiplyScalar(m(7) * 0.0055 * (1 - rain * 0.7)); renderer.toneMappingExposure = m(8); sway.uniforms.open.value = rain * 0.7;
     renderer.setRenderTarget(gobo); quad.render(renderer); renderer.setRenderTarget(null);
   }
   return { update, sun, lamp, state: s, gobo };

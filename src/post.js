@@ -19,7 +19,7 @@ export function createPost(renderer, { samples = 4, taps = 56 } = {}) {
   };
   const mat = (fragmentShader, defines = {}) => new THREE.ShaderMaterial({ uniforms: S, vertexShader: VERT, fragmentShader: HEAD + fragmentShader, defines, depthTest: false, depthWrite: false });
   const main = target({ depthBuffer: true, samples, depthTexture: new THREE.DepthTexture(4, 4, THREE.UnsignedIntType) });
-  const light = target({ format: THREE.RGFormat }), lit = target(), small = target(), wide = target(), fill = target(), lens = target();
+  const light = target({ format: THREE.RGFormat }), lit = target(), small = target(), wide = target(), fill = target(), back = target(), lens = target();
 
   const gather = mat(`uniform sampler2D tG; uniform mat4 toGobo; uniform vec4 toWorldY; uniform vec3 sunV; uniform float time;
     vec3 pos(vec2 u){ vec2 n=vec2(textureSize(tD,0)); u=(floor(u*n+.25)+.5)/n; float d=dist(u); return vec3((u*2.-1.)*tanH*d,-d); }
@@ -44,7 +44,7 @@ export function createPost(renderer, { samples = 4, taps = 56 } = {}) {
       gl_FragColor=vec4(c,1.); }`);
   // 반 크기 색 + 부호 있는 흐림 크기. 밝은 한 점이 튀지 않게 어두운 쪽에 무게를 둔다
   const shrink = mat(`void main(){ vec4 s=vec4(0.); float w=0., m=1e9, big=0.;
-      for(int i=0;i<4;i++){ vec2 u=vUv+(vec2(i&1,i>>1)-.5)*px; vec3 c=texture2D(tC,u).rgb; float k=1./(1.+max(c.r,max(c.g,c.b))*.35), z=coc(dist(u)); s.rgb+=c*k; w+=k; big+=z; m=min(m,z); }
+      for(int i=0;i<4;i++){ vec2 u=vUv+(vec2(i&1,i>>1)-.5)*px; vec3 c=min(texture2D(tC,u).rgb,vec3(3.5)); float k=1./(1.+max(c.r,max(c.g,c.b))*.35), z=coc(dist(u)); s.rgb+=c*k; w+=k; big+=z; m=min(m,z); }
       gl_FragColor=vec4(s.rgb/w, m<-.02?m:big*.25); }`);
   // 원판 모으기. 표본의 흐림이 나까지 닿을 때만 받는다. 뒤쪽 표본은 내 흐림보다 크게 번지지 못해 또렷한 앞 사물이 지저분해지지 않는다
   const bokeh = mat(`uniform sampler2D tB; uniform float asp;
@@ -71,13 +71,14 @@ export function createPost(renderer, { samples = 4, taps = 56 } = {}) {
       #include <colorspace_fragment>
       gl_FragColor.rgb+=(ign(gl_FragCoord.xy)-.5)/255.; }`;
   const finish = mat(FIN, { SHARP: 1 }); finish.toneMapped = true;
+  const copy = mat('void main(){ gl_FragColor=vec4(min(texture2D(tC,vUv).rgb,vec3(6.)),1.); }');
   const add = new THREE.ShaderMaterial({ uniforms: { tC: S.tC, k: { value: 1 } }, vertexShader: VERT, fragmentShader: 'varying vec2 vUv; uniform sampler2D tC; uniform float k; void main(){ gl_FragColor=vec4(min(texture2D(tC,vUv).rgb,vec3(12.))*k,1.); }', blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor, depthTest: false, depthWrite: false });
   const bloom = new UnrealBloomPass(new THREE.Vector2(4, 4), 0.16, 0.7, 1.1), quad = new FullScreenQuad();
   const pass = (m, to) => { quad.material = m; renderer.setRenderTarget(to); quad.render(renderer); };
   let W = 0, H = 0;
   function resize(w, h) {
     if (w === W && h === H) return; W = w; H = h; const a = Math.ceil(w / 2), b = Math.ceil(h / 2);
-    for (const t of [main, lit, lens]) t.setSize(w, h); for (const t of [light, small, wide, fill]) t.setSize(a, b); bloom.setSize(w, h);
+    for (const t of [main, lit, lens]) t.setSize(w, h); for (const t of [light, small, wide, fill, back]) t.setSize(a, b); bloom.setSize(w, h);
   }
   const inv = new THREE.Matrix4();
   function feed(camera, sun) {
@@ -87,34 +88,39 @@ export function createPost(renderer, { samples = 4, taps = 56 } = {}) {
   }
   // 심도 앞까지. 결과는 lit
   function base(scene, camera, sun) {
-    renderer.setRenderTarget(main); renderer.clear(); renderer.render(scene, camera); feed(camera, sun);
+    camera.layers.set(0); renderer.setRenderTarget(main); renderer.clear(); renderer.render(scene, camera); feed(camera, sun);
+    // 물과 이슬(2번 층)은 그것들이 없는 그림을 굴절시켜 보여 준다. 자기 자신이 비치면 매 프레임 밝아진다
+    S.tC.value = main.texture; pass(copy, back); const auto = renderer.autoClear, bg = scene.background; renderer.autoClear = false; scene.background = null; camera.layers.set(2);
+    renderer.setRenderTarget(main); renderer.render(scene, camera); renderer.autoClear = auto; scene.background = bg; camera.layers.set(0);
     S.tD.value = main.depthTexture; S.tC.value = main.texture; pass(gather, light); S.tL.value = light.texture; pass(mix, lit);
   }
-  function render(scene, camera, sun) {
-    base(scene, camera, sun);
+  function focusBlur() {
     S.tC.value = lit.texture; pass(shrink, small); S.tB.value = small.texture; pass(bokeh, wide); S.tA.value = wide.texture; pass(soften, fill); S.tB.value = fill.texture; pass(join, lens);
-    bloom.render(renderer, null, lens, 0, false); S.tC.value = lens.texture; pass(finish, null);
+  }
+  function render(scene, camera, sun) {
+    base(scene, camera, sun); focusBlur(); bloom.render(renderer, null, lens, 0, false); S.tC.value = lens.texture; pass(finish, null);
   }
   /** 멈춘 장면을 w x h로 n번 쌓아 찍는다. 렌즈 구멍의 여러 자리에서 보므로 보케, 부드러운 그림자, 계단 없는 테두리가 한꺼번에 나온다 */
   async function photo(scene, camera, sun, w, h, n = 160, tick = () => {}) {
     const keep = [W, H], cam = camera.clone(), sum = target({ type: THREE.FloatType }), sunAt = sun.position.clone(); resize(w, h); sum.setSize(w, h);
     cam.aspect = w / h; cam.updateProjectionMatrix(); const f = S.focus.value, t = Math.tan(cam.fov * Math.PI / 360), R = S.aper.value * S.maxR.value * 2 * f * t * cam.aspect;
     const X = new THREE.Vector3(), Y = new THREE.Vector3(), Z = new THREE.Vector3(), at = camera.position.clone(), P8 = cam.projectionMatrix.elements[8], P9 = cam.projectionMatrix.elements[9]; camera.matrixWorld.extractBasis(X, Y, Z);
-    renderer.setRenderTarget(sum); renderer.clear(); const auto = renderer.autoClear; renderer.autoClear = false;
+    render(scene, camera, sun); renderer.setRenderTarget(sum); renderer.clear(); const aper = S.aper.value; S.aper.value *= 2.4 / Math.sqrt(n); // 표본 사이의 틈은 작은 보케로 메운다
+    const auto = renderer.autoClear; renderer.autoClear = false;
     for (let i = 0; i < n; i++) {
       const r = Math.sqrt((i + 0.5) / n) * R, a = i * 2.39996, dx = Math.cos(a) * r, dy = Math.sin(a) * r, j = [(i * 0.7549) % 1 - 0.5, (i * 0.5698) % 1 - 0.5];
       cam.position.copy(at).addScaledVector(X, dx).addScaledVector(Y, dy);
       cam.projectionMatrix.elements[8] = P8 - dx / (f * t * cam.aspect) + j[0] * 2 / w; cam.projectionMatrix.elements[9] = P9 - dy / (f * t) + j[1] * 2 / h; cam.projectionMatrixInverse.copy(cam.projectionMatrix).invert();
       sun.position.copy(sunAt).add(Z.set(Math.cos(a * 1.7) * r / R, Math.sin(a * 1.7) * r / R, Math.sin(a * 2.9) * r / R).multiplyScalar(0.9)); renderer.shadowMap.needsUpdate = true;
-      base(scene, cam, sun); S.tC.value = lit.texture; add.uniforms.k.value = 1 / n; pass(add, sum);
+      base(scene, cam, sun); focusBlur(); S.tC.value = lens.texture; add.uniforms.k.value = 1 / n; pass(add, sum);
       if (i % 4 === 3) { tick(i / n); await new Promise(requestAnimationFrame); renderer.autoClear = false; }
     }
-    renderer.autoClear = auto; sun.position.copy(sunAt); bloom.render(renderer, null, sum, 0, false);
+    renderer.autoClear = auto; S.aper.value = aper; sun.position.copy(sunAt); bloom.render(renderer, null, sum, 0, false);
     S.tC.value = sum.texture;
     // 톤 매핑은 화면에 바로 그릴 때만 걸리므로 캔버스를 잠깐 키워 찍는다
     const old = renderer.getSize(new THREE.Vector2()), pr = renderer.getPixelRatio(); renderer.setPixelRatio(1); renderer.setSize(w, h, false); pass(finish, null);
     const blob = await new Promise(r => renderer.domElement.toBlob(r, 'image/png')); renderer.setPixelRatio(pr); renderer.setSize(old.x, old.y, false); sum.dispose(); resize(...keep); renderer.shadowMap.needsUpdate = true;
     return blob;
   }
-  return { S, bloom, render, resize, photo, behind: fill };
+  return { S, bloom, render, resize, photo, behind: back };
 }

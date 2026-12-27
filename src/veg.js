@@ -1,4 +1,4 @@
-﻿import { plants } from './veg/plants.js';
+import { plants } from './veg/plants.js';
 import * as T from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { U, LOW } from './shared.js';
@@ -50,7 +50,7 @@ function foliage(factor=1) {
   return mat;
 }
 
-export async function create({ scene: garden, camera }) {
+export async function create({ scene: garden, camera, season: climate }) {
   const scene = new T.Group();
   scene.name = '식생';
   const { scene: model } = await new GLTFLoader().loadAsync('mdl/moss.glb');
@@ -97,7 +97,7 @@ export async function create({ scene: garden, camera }) {
       dewSites.push({x:p.x,y:p.y+r*.6,z:p.z,r});
     }
   }
-  const season = await plants(scene,patches,foliage);
+  const {season,cull} = await plants(scene,patches,foliage,climate==='winter');
   // 구역별로 먼저 거르고 같은 종과 같은 해상도의 다발을 한 번에 그린다.
   const counts = [0,0,0];
   for (const patch of patches.values()) {
@@ -127,6 +127,7 @@ export async function create({ scene: garden, camera }) {
     view.setFromProjectionMatrix(vp);
     // 화면 밖에서도 그림자가 안쪽으로 들어오는 가장자리만 여유를 둔다.
     for (const plane of view.planes) plane.constant += 1.1;
+    cull(view);
     for (const mesh of batches) mesh.count = 0;
     for (const {bounds,kind,items} of patches.values()) {
       if (!view.intersectsSphere(bounds)) continue;

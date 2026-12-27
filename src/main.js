@@ -10,18 +10,21 @@ import { createWater, ripple } from './water.js';
 import { createAir } from './air.js';
 
 const { clamp, lerp } = THREE.MathUtils, V3 = THREE.Vector3, num = (k, d) => params.has(k) ? +params.get(k) : d;
-const canvas = document.getElementById('view'), renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance', stencil: false });
+const canvas = document.getElementById('view'), cover = document.getElementById('wait'), sorry = m => { cover.textContent = m; };
+addEventListener('error', () => cover.isConnected && sorry('정원을 열지 못했어요. 새로고침해 주세요')); addEventListener('unhandledrejection', () => cover.isConnected && sorry('정원을 열지 못했어요. 새로고침해 주세요'));
+if (!document.createElement('canvas').getContext('webgl2')) sorry('이 브라우저는 WebGL2를 지원하지 않아 정원을 열 수 없어요');
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance', stencil: false });
 renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap; renderer.shadowMap.autoUpdate = false; renderer.info.autoReset = false;
 const scene = new THREE.Scene(); scene.background = new THREE.Color(); const camera = new THREE.PerspectiveCamera(21.5, 1, 0.6, 110);
 const env = await new HDRLoader().loadAsync('tex/env.hdr'); env.mapping = THREE.EquirectangularReflectionMapping; env.wrapS = THREE.RepeatWrapping; scene.environment = env;
 const post = createPost(renderer, { samples: LOW ? 2 : 4, taps: LOW ? 28 : 56 }), sky = createSky({ scene, renderer }, post), land = await createLand(scene, LOW), water = createWater({ scene, camera }, post, env, sky), air = createAir(scene);
-const ctx = { scene, camera, renderer }, parts = [], files = import.meta.glob(['./veg.js', './ant.js', './critters.js', './audio.js', './ui.js']), only = params.get('only')?.split(',');
+const kst = () => new Date(Date.now() + 9 * 36e5); const month = kst().getUTCMonth() + 1, season = params.get('season') ?? (month < 3 || month > 11 ? 'winter' : month < 6 ? 'spring' : month < 9 ? 'summer' : 'autumn');
+const ctx = { scene, camera, renderer, season }, parts = [], files = import.meta.glob(['./veg.js', './ant.js', './critters.js', './audio.js', './ui.js']), only = params.get('only')?.split(',');
 for (const n of ['veg', 'ant', 'critters', 'audio', 'ui']) { if (!files[`./${n}.js`] || (only && !only.includes(n))) continue; try { ctx[n] = await (await files[`./${n}.js`]()).create(ctx); parts.push(ctx[n]); } catch (e) { if (!import.meta.env.DEV) throw e; console.error(n, e.stack); } }
 const { veg, ant, critters, audio, ui } = ctx;
 
 // ---- 하루, 계절, 날씨 (한국 시간) ----
-const HOURS = { dawn: 6.6, morning: 8.3, noon: 12.5, dusk: 17.2, night: 22 }, kst = () => new Date(Date.now() + 9 * 36e5), clock = () => { const d = kst(); return d.getUTCHours() + d.getUTCMinutes() / 60; };
-const month = kst().getUTCMonth() + 1, season = params.get('season') ?? (month < 3 || month > 11 ? 'winter' : month < 6 ? 'spring' : month < 9 ? 'summer' : 'autumn');
+const HOURS = { dawn: 6.6, morning: 8.3, noon: 12.5, dusk: 17.2, night: 22 }, clock = () => { const d = kst(); return d.getUTCHours() + d.getUTCMinutes() / 60; };
 let wantHour = params.get('time'); wantHour = wantHour == null || wantHour === 'now' ? null : HOURS[wantHour] ?? +wantHour; let hour = wantHour ?? clock(), weather = params.get('weather') ?? 'auto', rain = weather === 'rain' ? 1 : 0, wet = rain, shower = 0, nextRain = 420 + Math.random() * 400;
 if (critters) critters.season = season;
 
@@ -65,7 +68,7 @@ function ground(cx, cy) { // 화면의 한 점이 닿는 땅
 }
 const nearRay = (p, r) => ray.ray.distanceToPoint(p) < r, away = p => p.distanceTo(camera.position);
 function tap(cx, cy) {
-  const p = ground(cx, cy); if (!ant) return; const c = (critters?.list ?? []).filter(c => nearRay(c.pos, Math.max(c.r, away(c.pos) * 0.012))).sort((a, b) => away(a.pos) - away(b.pos))[0];
+  const p = ground(cx, cy); if (!ant) return; const c = (critters?.list ?? []).concat(land.toyPoke ?? []).filter(c => nearRay(c.pos, Math.max(c.r, away(c.pos) * 0.012))).sort((a, b) => away(a.pos) - away(b.pos))[0];
   if (nearRay(ant.pos, 0.55)) { errand++; ant.stop(); return; }
   if (c) { c.poke(); return; }
   const d = pearls.find(q => q.state === 'rest' && nearRay(q.m.position, Math.max(q.r * 1.5, away(q.m.position) * 0.014))); if (d) return fetchDew(d);
@@ -138,10 +141,13 @@ function step(dt) {
 function frame(now) {
   const raw = now - last; last = now; if (shooting) return; const dt = Math.min(0.05, raw / 1000), c = performance.now(); if (raw < 200) { mean += (raw - mean) * 0.05; adapt(raw); }
   step(dt); renderer.info.reset(); if (n % (LOW ? 3 : 2) === 0 || raw > 30) renderer.shadowMap.needsUpdate = true; post.render(scene, camera, sky.sun); n++; cpu += (performance.now() - c - cpu) * 0.05;
+  if (n === 3) { cover.style.opacity = 0; setTimeout(() => cover.remove(), 1700); }
 }
 renderer.setAnimationLoop(frame);
 /** 화면 없이도 잴 수 있게: GPU가 끝날 때까지 기다린 한 프레임 시간 */
 function bench(k = 40) { renderer.setAnimationLoop(null); const gl = renderer.getContext(), px = new Uint8Array(4), go = () => { frame(last + 16.7); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px); }; for (let i = 0; i < 6; i++) go(); const a = performance.now(); for (let i = 0; i < k; i++) go(); const ms = (performance.now() - a) / k; last = performance.now(); renderer.setAnimationLoop(frame); return +ms.toFixed(2); }
 /** 촬영용: 시각, 구도, 비를 바로 맞춘다 */
 function set(h, c, r) { hour = wantHour = h; weather = r ? 'rain' : 'clear'; rain = r; wet = r || 0.16; [want.x, want.z, want.d, want.a, want.y] = c; Object.assign(view, want); post.S.focus.value = view.d; }
-window.__garden = { ready: true, set, ctx, U, G, post, sky, land, water, pearls, save, bench, tap, photo, view, want, get hour() { return hour; }, stats: () => ({ ms: +mean.toFixed(1), cpu: +cpu.toFixed(1), calls: renderer.info.render.calls, tris: renderer.info.render.triangles, ratio: +ratio.toFixed(2), buf: renderer.getDrawingBufferSize(new THREE.Vector2()).toArray() }) };
+/** 점검용: 그리지 않고 시간만 빨리 감는다(실제와 같은 1/30초 걸음) */
+function skip(sec) { for (let i = 0; i < sec * 30; i++) step(1 / 30); }
+window.__garden = { ready: true, set, skip, ctx, U, G, post, sky, land, water, pearls, save, bench, tap, photo, view, want, get hour() { return hour; }, stats: () => ({ ms: +mean.toFixed(1), cpu: +cpu.toFixed(1), calls: renderer.info.render.calls, tris: renderer.info.render.triangles, ratio: +ratio.toFixed(2), buf: renderer.getDrawingBufferSize(new THREE.Vector2()).toArray() }) };

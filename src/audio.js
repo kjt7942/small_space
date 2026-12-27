@@ -113,7 +113,7 @@ export async function create(ctx = {}) {
 
   let ac = null, master = null, busAmb = null, busSfx = null, stepLP = null, brookPanner = null;
   let started = false, loaded = false, loading = false;
-  let volume = 0.85, muted = false;
+  let volume = 0.85, muted = false, fadeScale = 1;
   let rainSmooth = 0, drizzleGlow = 0, windSmooth = 0.35, wasRain = false;
   let nextBird = 12 + rand() * 18, lastBird = -1;
   let nextGust = 3 + rand() * 4;
@@ -128,7 +128,7 @@ export async function create(ctx = {}) {
 
   function applyMaster(ramp = 0.08) {
     if (!master || !ac) return;
-    const target = muted ? 0 : volume * volume; // 청감 보정(제곱 곡선)
+    const target = muted ? 0 : volume * volume * fadeScale; // 청감 보정(제곱 곡선)
     master.gain.cancelScheduledValues(ac.currentTime);
     master.gain.setTargetAtTime(target, ac.currentTime, ramp);
   }
@@ -394,10 +394,16 @@ export async function create(ctx = {}) {
     applyMaster(0.06);
   }
 
+  function fade(k) {
+    fadeScale = clamp(Number(k), 0, 1);
+    applyMaster(0.12);
+  }
+
   return {
     update,
     start,
     setVolume,
+    fade,
     get muted() { return muted; },
     set muted(v) { muted = Boolean(v); applyMaster(0.06); },
     step,

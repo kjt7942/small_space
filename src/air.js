@@ -19,7 +19,7 @@ export function createAir(scene) {
   for (let i = 0; i < (LOW ? 160 : 520); i++) { const x = (r() - 0.5) * 30, z = r() * 25 - 13, h = G.height(x, z); spots.push([x, Math.max(h, G.WATER_Y) + 0.02 + G.mossMask(x, z) * 0.55, z, h < G.WATER_Y ? 1 : 0]); }
   const splash = crowns([], U.uTime, !LOW), crown = splash.make(spots); scene.add(crown);
   for (const m of [lines.material, splash.mat]) { m.uniforms.glow = glow; m.fragmentShader = 'uniform float glow;\n' + m.fragmentShader.replace(/gl_FragColor=vec4\((mix\(.*\)|c), ?(.*)\);/s, 'gl_FragColor=vec4(($1)*glow,$2);'); }
-  for (const m of [lines, crown]) m.layers.set(0);
+  for (const m of [lines, crown, dust, snow, fly]) m.layers.set(2); // 물보다 뒤에 그린다
   return { update(sky, rain, snowing, season) {
     const night = sky.state.night, c = U.uSunColor.value; dust.material.uniforms.col.value.copy(c).multiplyScalar(0.22).add(new THREE.Color(1, .6, .3).multiplyScalar(0.25 * sky.state.lamp)); dust.material.uniforms.k.value = 1 - rain; dust.visible = rain < 0.95;
     snow.visible = snowing > 0.01; snow.material.uniforms.k.value = snowing; snow.material.uniforms.col.value.setRGB(.5, .55, .62).multiplyScalar(0.12 + scene.environmentIntensity * 1.6);

@@ -21,8 +21,8 @@ export function createWater({ scene, camera }, post, env, sky) {
         if(uRain>.02) for(int k=0;k<2;k++){ vec2 q=p*1.7+float(k)*3.7, c=floor(q); float s=h1(c+float(k)*9.), t=fract(uTime*(.8+s*.5)+s*7.); vec2 o=vec2(h1(c+floor(uTime*(.8+s*.5)+s*7.)),h1(c+5.3+floor(uTime*(.8+s*.5)+s*7.)))*.5+.25; float w=distance(fract(q),o)-t*.42; a+=sin(w*42.)*exp(-w*w*380.)*(1.-t)*.014*uRain; }
         return a; }
       void main(){ if(vD<=0.) discard; vec2 p=vW.xz; float e=.02, h=H(p); vec3 n=normalize(vec3(h-H(p+vec2(e,0.)),e,h-H(p+vec2(0.,e)))); vec3 v=normalize(vW-cameraPosition);
-        float f=.02+.98*pow(1.-max(dot(-v,n),0.),5.); vec3 r=reflect(v,n); r.y=abs(r.y); vec2 s=gl_FragCoord.xy/res;
-        vec3 under=texture2D(tBack,s+n.xz*vec2(.05,-.05)*min(vD*2.,1.)).rgb; under*=exp(-vD*vec3(1.5,.95,1.25)); under+=vec3(.012,.02,.013)*envK*vD;
+        float f=.05+.95*pow(1.-max(dot(-v,n),0.),4.); vec3 r=reflect(v,n); r.y=abs(r.y); vec2 s=gl_FragCoord.xy/res;
+        vec3 under=texture2D(tBack,s+n.xz*vec2(.05,-.05)*min(vD*2.,1.)).rgb; under*=exp(-vD*vec3(2.6,1.5,2.0)); under+=vec3(.02,.04,.028)*envK*vD;
         vec3 c=mix(under,env(r)*.9,f); c+=uSunColor*pow(max(dot(r,uSunDir),0.),900.)*9.+uSunColor*pow(max(dot(r,uSunDir),0.),60.)*.06;
         gl_FragColor=vec4(c,smoothstep(0.,.07,vD)); }` });
   // 물길 띠: 가장자리가 땅에 잠기는 넓은 격자
@@ -31,7 +31,7 @@ export function createWater({ scene, camera }, post, env, sky) {
   const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); geo.setAttribute('depth', new THREE.Float32BufferAttribute(dep, 1)); geo.setAttribute('flow', new THREE.Float32BufferAttribute(flow, 2)); geo.setIndex(idx);
   const brook = new THREE.Mesh(geo, mat); brook.renderOrder = 5; brook.frustumCulled = false; scene.add(brook);
   const disc = new THREE.CircleGeometry(1, 64).rotateX(-Math.PI / 2), dn = disc.attributes.position.count, dd = new Float32Array(dn); for (let i = 0; i < dn; i++) dd[i] = 0.02 + 0.55 * (1 - Math.hypot(disc.attributes.position.getX(i), disc.attributes.position.getZ(i))); disc.setAttribute('depth', new THREE.BufferAttribute(dd, 1)); disc.setAttribute('flow', new THREE.BufferAttribute(new Float32Array(dn * 2), 2));
-  const pool = new THREE.Mesh(disc, mat); pool.renderOrder = 5; scene.add(pool);
+  brook.layers.set(2); const pool = new THREE.Mesh(disc, mat); pool.layers.set(2); pool.renderOrder = 5; scene.add(pool);
 
   // 이슬: 살짝 눌린 물방울. 안쪽에는 뒤집힌 풍경, 해 반대편에는 모인 빛
   const dewMat = new THREE.ShaderMaterial({ uniforms: { ...shared }, vertexShader: `varying vec3 vN,vW; varying float vR; void main(){ mat4 m=modelMatrix;
@@ -43,11 +43,11 @@ export function createWater({ scene, camera }, post, env, sky) {
       vec3 q=normalize(refract(v,n,.75)); vec3 vn=(viewMatrix*vec4(n,0.)).xyz; vec2 s=gl_FragCoord.xy/res, o=vn.xy*vec2(res.y/res.x,1.)*(.05+vR*.22);
       vec3 inside; inside.r=texture2D(tBack,s-o*.96).r; inside.g=texture2D(tBack,s-o).g; inside.b=texture2D(tBack,s-o*1.05).b; inside=inside*(.7+.45*c)+env(normalize(q+vec3(0.,.35,0.)))*.05;
       inside*=mix(.16,1.,smoothstep(.05,.62,c))*mix(.55,1.25,smoothstep(.7,-.8,vn.y)); vec3 r=reflect(v,n); vec3 col=mix(inside,env(r)*.8,f*.75);
-      col+=uSunColor*(smoothstep(.9965,.999,dot(r,uSunDir))*2.6+pow(max(dot(refract(v,n,.75),uSunDir),0.),7.)*.34*smoothstep(.15,.7,c)); // 겉의 반짝임과 속에 모인 빛
+      col+=uSunColor*(smoothstep(.9965,.999,dot(r,uSunDir))*1.1+pow(max(dot(refract(v,n,.75),uSunDir),0.),7.)*.34*smoothstep(.15,.7,c)); // 겉의 반짝임과 속에 모인 빛
       col=mix(col,vec3(.6,.68,.75)*envK*1.4,uCold*.12); gl_FragColor=vec4(col,1.); }` });
-  const ball = new THREE.SphereGeometry(1, 28, 20), dew = new THREE.InstancedMesh(new THREE.SphereGeometry(1, 16, 12), dewMat, 700); dew.count = 0; dew.frustumCulled = false; dew.castShadow = false; scene.add(dew);
+  const ball = new THREE.SphereGeometry(1, 28, 20), dew = new THREE.InstancedMesh(new THREE.SphereGeometry(1, 16, 12), dewMat, 700); dew.count = 0; dew.frustumCulled = false; dew.castShadow = false; dew.layers.set(2); scene.add(dew);
   return {
-    pool, dew, brook, newDrop: () => { const m = new THREE.Mesh(ball, dewMat); scene.add(m); return m; }, shared,
+    pool, dew, brook, newDrop: () => { const m = new THREE.Mesh(ball, dewMat); m.layers.set(2); scene.add(m); return m; }, shared,
     update(rain) { post.S && shared.res.value.set(post.behind.width * 2, post.behind.height * 2); shared.envK.value = Math.max(scene.environmentIntensity, 0.02) * 1.15; shared.uRain.value = rain; },
   };
 }
