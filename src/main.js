@@ -1,31 +1,147 @@
+// 담벼락 밑 우주. 입력, 카메라, 하루와 날씨, 이슬과 우물, 한 프레임의 순서.
 import * as THREE from 'three';
 import { HDRLoader } from 'three/addons/loaders/HDRLoader.js';
-import { U, params } from './shared.js';
+import { U, params, LOW } from './shared.js';
 import * as G from './ground.js';
+import { createPost } from './post.js';
+import { createSky } from './sky.js';
+import { createLand } from './land.js';
+import { createWater, ripple } from './water.js';
+import { createAir } from './air.js';
 
-const renderer = new THREE.WebGLRenderer({ canvas: document.getElementById('view'), antialias: true, powerPreference: 'high-performance' });
-renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.shadowMap.enabled = true;
-renderer.setPixelRatio(Math.min(devicePixelRatio, 2)); renderer.info.autoReset = false;
-const scene = new THREE.Scene(); scene.background = new THREE.Color(0x26301f);
-const camera = new THREE.PerspectiveCamera(21.5, 1, 0.5, 90);
-const sun = new THREE.DirectionalLight(0xffe2b0, 4.5); sun.castShadow = true; sun.shadow.mapSize.set(4096, 4096);
-Object.assign(sun.shadow.camera, { left: -22, right: 22, top: 20, bottom: -20, near: 1, far: 90 }); sun.shadow.normalBias = 0.03;
-sun.position.copy(U.uSunDir.value).multiplyScalar(45); scene.add(sun);
-scene.environment = await new HDRLoader().loadAsync('tex/env.hdr'); scene.environment.mapping = THREE.EquirectangularReflectionMapping; scene.environmentIntensity = 0.55;
+const { clamp, lerp } = THREE.MathUtils, V3 = THREE.Vector3, num = (k, d) => params.has(k) ? +params.get(k) : d;
+const canvas = document.getElementById('view'), renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance', stencil: false });
+renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap; renderer.shadowMap.autoUpdate = false; renderer.info.autoReset = false;
+const scene = new THREE.Scene(); scene.background = new THREE.Color(); const camera = new THREE.PerspectiveCamera(21.5, 1, 0.6, 110);
+const env = await new HDRLoader().loadAsync('tex/env.hdr'); env.mapping = THREE.EquirectangularReflectionMapping; env.wrapS = THREE.RepeatWrapping; scene.environment = env;
+const post = createPost(renderer, { samples: LOW ? 2 : 4, taps: LOW ? 28 : 56 }), sky = createSky({ scene, renderer }, post), land = await createLand(scene, LOW), water = createWater({ scene, camera }, post, env, sky), air = createAir(scene);
+const ctx = { scene, camera, renderer }, parts = [], files = import.meta.glob(['./veg.js', './ant.js', './critters.js', './audio.js', './ui.js']), only = params.get('only')?.split(',');
+for (const n of ['veg', 'ant', 'critters', 'audio', 'ui']) { if (!files[`./${n}.js`] || (only && !only.includes(n))) continue; try { ctx[n] = await (await files[`./${n}.js`]()).create(ctx); parts.push(ctx[n]); } catch (e) { if (!import.meta.env.DEV) throw e; console.error(n, e.stack); } }
+const { veg, ant, critters, audio, ui } = ctx;
 
-const geo = new THREE.PlaneGeometry(44, 40, 440, 400).rotateX(-Math.PI / 2), P = geo.attributes.position;
-for (let i = 0; i < P.count; i++) P.setY(i, G.height(P.getX(i), P.getZ(i)));
-geo.computeVertexNormals();
-const land = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ color: 0x4a3a28, roughness: 0.9 })); land.receiveShadow = true; scene.add(land);
-for (const o of G.ROCKS) { const m = new THREE.Mesh(new THREE.IcosahedronGeometry(o.s, 4), new THREE.MeshStandardMaterial({ color: 0x77736a })); m.position.set(o.x, G.height(o.x, o.z), o.z); m.scale.y = 0.7; m.castShadow = m.receiveShadow = true; scene.add(m); }
+// ---- 하루, 계절, 날씨 (한국 시간) ----
+const HOURS = { dawn: 6.6, morning: 8.3, noon: 12.5, dusk: 17.2, night: 22 }, kst = () => new Date(Date.now() + 9 * 36e5), clock = () => { const d = kst(); return d.getUTCHours() + d.getUTCMinutes() / 60; };
+const month = kst().getUTCMonth() + 1, season = params.get('season') ?? (month < 3 || month > 11 ? 'winter' : month < 6 ? 'spring' : month < 9 ? 'summer' : 'autumn');
+let wantHour = params.get('time'); wantHour = wantHour == null || wantHour === 'now' ? null : HOURS[wantHour] ?? +wantHour; let hour = wantHour ?? clock(), weather = params.get('weather') ?? 'auto', rain = weather === 'rain' ? 1 : 0, wet = rain, shower = 0, nextRain = 420 + Math.random() * 400;
+if (critters) critters.season = season;
 
-const ctx = { scene, camera, renderer }, parts = [];
-const files = import.meta.glob(['./veg.js', './ant.js', './critters.js']), only = params.get('only')?.split(',');
-for (const [f, load] of Object.entries(files)) { if (only && !only.some(o => f.includes(o))) continue; const m = await load(); const p = await m.create(ctx); ctx[f.slice(2, -3)] = p; parts.push(p); }
+// ---- 이슬: 잎에 맺힌 것과 개미가 나르는 큰 방울 ----
+const KEY = 'small_space', save = JSON.parse(localStorage.getItem(KEY) || '{"well":0,"full":0}'), FULL = 12, store = () => localStorage.setItem(KEY, JSON.stringify(save));
+const sites = (veg?.dewSites ?? []).slice(0, 700).map(s => ({ ...s, k: 1, fall: 0 })), M = new THREE.Matrix4(), falls = [];
+const setDew = (s, i) => { const r = s.r * s.k; water.dew.setMatrixAt(i, M.makeScale(r, r * 0.93, r).setPosition(s.x, s.y, s.z)); };
+sites.forEach(setDew); water.dew.count = sites.length; water.dew.instanceMatrix.needsUpdate = true;
+const pearls = [[1.7, 4.6], [-1.2, 1.6], [3.2, 0.9], [-0.6, 8.6], [6.9, -1.8], [-3.6, 3.0], [2.6, 7.2], [7.4, -6.4], [-9.2, 2.6]].map(([x, z], i) => { const m = water.newDrop(), r = 0.2 + (i * 37 % 10) / 90; m.position.set(x, G.height(x, z) + r * 0.86, z); return { m, x, z, r, k: 1, state: 'rest' }; });
+const wellPos = new V3(G.WELL.x, land.wellY + 0.4, G.WELL.z); let level = save.well / FULL;
+function dropFall(x, y, z, r) { if (falls.length > 40) return; const m = water.newDrop(); m.position.set(x, y, z); m.scale.setScalar(r); falls.push({ m, v: 0, r }); }
+let carrying = null, errand = 0;
+function fetchDew(p) { // 이슬을 물어다 우물에 담는다
+  if (!ant || p.state !== 'rest' || p.k < 0.9) return; if (carrying) return pour(); const id = ++errand, d = Math.hypot(ant.pos.x - p.x, ant.pos.z - p.z) || 1, off = Math.min(d, 0.62);
+  ant.walkTo(p.x + (ant.pos.x - p.x) / d * off, p.z + (ant.pos.z - p.z) / d * off, () => { if (id !== errand || p.state !== 'rest') return; if (Math.hypot(ant.pos.x - p.x, ant.pos.z - p.z) > 1.4) return; ant.lookAt?.(p.m.position); setTimeout(() => { if (id !== errand) return; ant.lookAt?.(null); p.state = 'held'; carrying = p; p.m.scale.setScalar(p.r * 0.72); const holder = new THREE.Group(); holder.add(p.m); p.m.position.set(0, 0, -p.r * 0.55); ant.hold(holder); audio?.drop(ant.pos, 0.2); setTimeout(() => id === errand && pour(), 700); }, 650); });
+}
+function pour() {
+  const id = ++errand, a = Math.atan2(ant.pos.x - G.WELL.x, ant.pos.z - G.WELL.z), r = G.WELL.r + 0.62;
+  ant.walkTo(G.WELL.x + Math.sin(a) * r, G.WELL.z + Math.cos(a) * r, () => { if (id !== errand || !carrying) return; const p = carrying; carrying = null; ant.hold(null); scene.add(p.m); p.m.position.copy(ant.mouth); p.state = 'pour'; p.t = 0; p.from = p.m.position.clone(); });
+}
+function filled() { save.well++; if (save.well >= FULL) { save.well = 0; save.full++; shower = 55; ui?.hint?.('우물이 가득 찼어요. 비가 지나가요'); } else if (save.well === 1 && !save.full) ui?.hint?.('이슬이 하나 담겼어요'); store(); }
 
-const cam = (params.get('cam') || '0,2,22,26,0').split(',').map(Number);
-function aim() { const [x, z, d, a, y] = cam, r = Math.PI / 180, t = new THREE.Vector3(x, G.height(x, z) + 0.4, z); camera.position.set(x + d * Math.cos(a * r) * Math.sin(y * r), t.y + d * Math.sin(a * r), z + d * Math.cos(a * r) * Math.cos(y * r)); camera.lookAt(t); }
-const fit = () => { renderer.setSize(innerWidth, innerHeight); camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); }; addEventListener('resize', fit); fit();
-let last = performance.now(), n = 0, t = 0, ms = 16;
-renderer.setAnimationLoop(now => { const dt = Math.min(0.05, (now - last) / 1000); ms += ((now - last) - ms) * 0.05; last = now; t += dt; U.uTime.value = t; aim(); for (const p of parts) p.update?.(dt, t); renderer.info.reset(); renderer.render(scene, camera); n++; });
-window.__garden = { ready: true, ctx, U, G, stats: () => ({ ms: +ms.toFixed(1), calls: renderer.info.render.calls, tris: renderer.info.render.triangles }) };
+// ---- 카메라와 입력 ----
+const HOME = { d: innerWidth < innerHeight ? 26 : 19, a: 25, y: -8 }, fixed = params.get('cam')?.split(',').map(Number), view = { x: ant?.pos.x ?? 0, z: ant?.pos.z ?? 2, d: 34, a: 32, y: -22 }, want = { ...view, ...HOME }; let mode = 'follow', idle = 0, wanderAt = 24, started = params.has('go');
+if (fixed) { [want.x, want.z, want.d, want.a, want.y] = fixed; Object.assign(view, want); mode = 'stay'; }
+const look = new V3(), ray = new THREE.Raycaster(), hit = new V3(), ndc = new THREE.Vector2();
+function aim(dt) {
+  const k = 1 - Math.exp(-dt * 2.2), kf = 1 - Math.exp(-dt * 0.9);
+  if (mode !== 'stay' && ant) { const near = want.d < 7 ? 0.1 : 1.1, dx = ant.pos.x - want.x, dz = ant.pos.z - want.z, l = Math.hypot(dx, dz); if (l > near) { want.x += dx * (1 - near / l); want.z += dz * (1 - near / l); } }
+  if (mode === 'orbit') want.y += dt * 1.6;
+  view.x += (want.x - view.x) * kf; view.z += (want.z - view.z) * kf; for (const q of ['d', 'a', 'y']) view[q] += (want[q] - view[q]) * k;
+  const r = Math.PI / 180, breathe = mode === 'stay' && fixed ? 0 : Math.sin(U.uTime.value * 0.23) * 0.25, a = (view.a + breathe) * r, y = (view.y + breathe * 0.7) * r, gy = Math.max(G.height(view.x, view.z), G.WATER_Y);
+  look.set(view.x, gy + lerp(0.25, 0.7, clamp((view.d - 4) / 16, 0, 1)), view.z); camera.position.set(look.x + view.d * Math.cos(a) * Math.sin(y), look.y + view.d * Math.sin(a), look.z + view.d * Math.cos(a) * Math.cos(y));
+  camera.position.z = Math.max(camera.position.z, G.WALL_Z + 1.2); camera.position.y = Math.max(camera.position.y, G.height(camera.position.x, camera.position.z) + 0.9); camera.lookAt(look); camera.updateMatrixWorld();
+  const f = ant && !fixed ? camera.position.distanceTo(ant.pos) : view.d; post.S.focus.value += (f - post.S.focus.value) * (fixed ? 1 : k);
+  post.S.aper.value = num('aper', lerp(2.6, 1.9, clamp((view.d - 4) / 18, 0, 1))); post.S.maxR.value = lerp(0.016, 0.0125, clamp((view.d - 4) / 18, 0, 1));
+}
+function ground(cx, cy) { // 화면의 한 점이 닿는 땅
+  ndc.set(cx / innerWidth * 2 - 1, 1 - cy / innerHeight * 2); ray.setFromCamera(ndc, camera); const o = ray.ray.origin, d = ray.ray.direction;
+  for (let t = 1; t < 80; t += 0.18) { hit.copy(d).multiplyScalar(t).add(o); if (hit.y < G.height(hit.x, hit.z) + 0.12) return hit; } return null;
+}
+const nearRay = (p, r) => ray.ray.distanceToPoint(p) < r, away = p => p.distanceTo(camera.position);
+function tap(cx, cy) {
+  const p = ground(cx, cy); if (!ant) return; const c = (critters?.list ?? []).filter(c => nearRay(c.pos, Math.max(c.r, away(c.pos) * 0.012))).sort((a, b) => away(a.pos) - away(b.pos))[0];
+  if (nearRay(ant.pos, 0.55)) { errand++; ant.stop(); return; }
+  if (c) { c.poke(); return; }
+  const d = pearls.find(q => q.state === 'rest' && nearRay(q.m.position, Math.max(q.r * 1.5, away(q.m.position) * 0.014))); if (d) return fetchDew(d);
+  if (nearRay(wellPos, G.WELL.r)) return carrying ? pour() : ant.walkTo(G.WELL.x + 0.3, G.WELL.z + G.WELL.r + 0.6);
+  if (p) { errand++; ant.walkTo(p.x, p.z, carrying ? () => pour() : undefined); }
+}
+const fingers = new Map(); let moved = 0, pinch = 0, touchAt = null, touchK = 0;
+const wake = () => { idle = 0; wanderAt = 24; };
+canvas.addEventListener('pointerdown', e => { wake(); fingers.set(e.pointerId, { x: e.clientX, y: e.clientY }); try { canvas.setPointerCapture(e.pointerId); } catch {} moved = 0; pinch = 0; });
+canvas.addEventListener('pointermove', e => {
+  const f = fingers.get(e.pointerId), dx = f ? e.clientX - f.x : e.movementX, dy = f ? e.clientY - f.y : e.movementY; if (f) { f.x = e.clientX; f.y = e.clientY; moved += Math.abs(dx) + Math.abs(dy); }
+  if (fingers.size === 2) { const [a, b] = [...fingers.values()], l = Math.hypot(a.x - b.x, a.y - b.y); if (pinch) want.d = clamp(want.d * pinch / l, 3.2, 34); pinch = l; moved = 99; return; }
+  if (f && moved > 7) { want.y -= dx * 0.22; want.a = clamp(want.a + dy * 0.16, 7, 68); if (mode === 'orbit') mode = 'follow'; }
+  if (!f || e.pointerType !== 'mouse') { const p = ground(e.clientX, e.clientY); if (p) { if (touchAt) { const v = Math.min(1, Math.hypot(p.x - touchAt.x, p.z - touchAt.z) * 1.4); if (v > 0.04 && G.mossMask(p.x, p.z) > 0.3) stroke(p, v); touchAt.copy(p); } else touchAt = p.clone(); } } // 손끝이 이끼를 쓰다듬는다
+});
+let lastRustle = 0;
+function stroke(p, v) {
+  U.uTouch.value.set(p.x, p.y, p.z, Math.max(U.uTouch.value.w, v)); touchK = 0.35; const now = U.uTime.value;
+  if (now - lastRustle > 0.16) { lastRustle = now; audio?.rustle(p, v); }
+  sites.forEach((s, i) => { if (s.k > 0.6 && (s.x - p.x) ** 2 + (s.z - p.z) ** 2 < 0.55 && Math.random() < 0.3) { dropFall(s.x, s.y, s.z, s.r * s.k); s.k = 0; setDew(s, i); water.dew.instanceMatrix.needsUpdate = true; } });
+}
+const up = e => { const one = fingers.size === 1; fingers.delete(e.pointerId); if (e.type === 'pointerup' && one && moved < 8 && started) tap(e.clientX, e.clientY); if (e.pointerType !== 'mouse') touchAt = null; };
+canvas.addEventListener('pointerup', up); canvas.addEventListener('pointercancel', up); canvas.addEventListener('contextmenu', e => e.preventDefault());
+canvas.addEventListener('wheel', e => { e.preventDefault(); wake(); want.d = clamp(want.d * Math.exp(e.deltaY * 0.0011), 3.2, 34); if (want.d < 7) want.a = Math.min(want.a, 20); }, { passive: false });
+const keys = new Set(); let steerAt = 0;
+addEventListener('keydown', e => { if (e.target.closest?.('button,input') || e.ctrlKey || e.metaKey) return; wake(); keys.add(e.code); const cyc = (o, v) => o[(o.indexOf(v) + 1) % o.length];
+  if (e.code === 'Home') { Object.assign(want, HOME); mode = 'follow'; } if (e.code === 'KeyM') mode = cyc(['follow', 'stay', 'orbit'], mode); if (e.code === 'KeyR') setWeather(cyc(['auto', 'rain', 'clear'], weather));
+  if (e.code === 'KeyL') wantHour = { null: 8.3, 8.3: 12.5, 12.5: 17.2, 17.2: 22, 22: null }[wantHour] ?? null; if (e.code === 'KeyP') photo(); if (e.code === 'F11') { e.preventDefault(); full(); } sync(); });
+addEventListener('keyup', e => keys.delete(e.code)); addEventListener('blur', () => keys.clear());
+function steer(t) { const x = (keys.has('KeyD') || keys.has('ArrowRight')) - (keys.has('KeyA') || keys.has('ArrowLeft')), z = (keys.has('KeyS') || keys.has('ArrowDown')) - (keys.has('KeyW') || keys.has('ArrowUp')); if (keys.has('KeyQ')) want.y -= 0.6; if (keys.has('KeyE')) want.y += 0.6; if (!ant) return;
+  if (x || z) { if (t > steerAt) { steerAt = t + 0.14; errand++; const y = view.y * Math.PI / 180, l = Math.hypot(x, z) * 0.8; ant.walkTo(ant.pos.x + (x * Math.cos(y) + z * Math.sin(y)) / l, ant.pos.z + (z * Math.cos(y) - x * Math.sin(y)) / l); } } else if (steerAt) { steerAt = 0; ant.stop(); } }
+
+// ---- 화면 단추 ----
+const full = () => document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen?.(), setWeather = v => { weather = v; shower = 0; };
+const sync = () => ui?.set?.({ time: Object.keys(HOURS).find(k => HOURS[k] === wantHour) ?? 'now', weather, camera: mode }); let sleepAt = 0, shooting = false;
+if (ui) Object.assign(ui.on, { start: () => { started = true; audio?.start(); want.d = HOME.d; want.a = HOME.a; want.y = HOME.y; if (!save.hello) { save.hello = 1; store(); setTimeout(() => ui.hint?.('땅을 누르면 개미가 걸어가요'), 5000); setTimeout(() => ui.hint?.('맑은 이슬을 누르면 우물로 날라요'), 14000); } },
+  time: v => { wantHour = HOURS[v] ?? null; }, weather: setWeather, camera: v => { mode = v; }, volume: v => audio?.setVolume(v), photo: () => photo(), sleep: m => { sleepAt = m ? performance.now() + m * 6e4 : 0; }, fullscreen: full });
+if (started) { ui?.title?.(false); Object.assign(view, fixed ? {} : HOME); } else ui?.title?.(true); sync();
+if (ant && audio) ant.onStep = (p, s, v) => audio.step(p, s, v);
+async function photo() { // 멈춘 순간을 160번 쌓아 4K 한 장으로
+  if (shooting) return; shooting = true; ui?.hint?.('사진을 현상하는 중이에요'); const p = innerWidth < innerHeight, [w, h] = p ? [2160, 3840] : [3840, 2160], s = Math.min(1, renderer.capabilities.maxTextureSize / 3840) * (LOW ? 0.5 : 1);
+  try { const blob = await post.photo(scene, camera, sky.sun, w * s, h * s, LOW ? 48 : 160), a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = `담벼락-밑-우주-${kst().toISOString().slice(0, 16).replace(/[:T]/g, '-')}.png`; if (window.__shot) window.__shot(blob); else a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 9000); ui?.hint?.(null); } catch (e) { console.error(e); ui?.hint?.('사진을 찍지 못했어요'); }
+  fit(true); last = performance.now(); shooting = false;
+}
+
+// ---- 해상도: 느리면 조금씩 낮추고, 여유가 있으면 되돌린다 ----
+const top = num('dpr', Math.min(devicePixelRatio, LOW ? 1.5 : 2)); let ratio = top, slow = 0, quick = 0;
+function fit(force) { renderer.setPixelRatio(ratio); renderer.setSize(innerWidth, innerHeight); const b = renderer.getDrawingBufferSize(new THREE.Vector2()); if (force) post.resize(4, 4); post.resize(b.x, b.y); camera.aspect = b.x / b.y; camera.fov = innerWidth < innerHeight ? 27 : 21.5; camera.updateProjectionMatrix(); }
+addEventListener('resize', () => fit()); fit();
+function adapt(ms) { if (params.has('dpr') || document.hidden) return; if (ms > 21) { slow++; quick = 0; } else if (ms < 17.4) { quick++; slow = Math.max(0, slow - 2); } if (slow > 45 && ratio > 0.8) { ratio = Math.max(0.8, ratio * 0.87); slow = 0; fit(); } if (quick > 900 && ratio < top) { ratio = Math.min(top, ratio * 1.1); quick = 0; fit(); } }
+
+let last = performance.now(), t = 0, n = 0, mean = 16, cpu = 0;
+function step(dt) {
+  t += dt; U.uTime.value = t; steer(t); idle += dt;
+  const target = wantHour ?? clock(), dh = ((target - hour + 36) % 24) - 12; hour += Math.abs(dh) < 0.02 ? dh : Math.sign(dh) * Math.min(Math.abs(dh), dt * 1.6); hour = (hour + 24) % 24;
+  if ((nextRain -= dt) < 0) { nextRain = (season === 'summer' ? 480 : 900) + Math.random() * 200; if (season !== 'winter') shower = 40; } shower = Math.max(0, shower - dt);
+  const wantRain = weather === 'rain' ? 1 : weather === 'clear' ? 0 : shower > 0 ? 1 : 0; rain += clamp(wantRain - rain, -dt / 7, dt / 5); wet += (Math.max(rain, 0.16) - wet) * (1 - Math.exp(-dt / (rain > wet ? 6 : 40))); const snowing = season === 'winter' ? num('snow', 0.55) * (1 - rain) : 0;
+  U.uWet.value = wet; U.uSnow.value += ((season === 'winter' ? num('snow', 0.42) * (1 - rain * 0.7) : 0) - U.uSnow.value) * Math.min(1, dt * (t < 1 ? 9 : 0.2)); U.uWind.value = 0.3 + 0.22 * Math.sin(t * 0.11) + 0.12 * Math.sin(t * 0.37) + rain * 0.2; touchK -= dt; if (touchK < 0) U.uTouch.value.w *= Math.exp(-dt * 2.2);
+  if (ant) { U.uAnt.value.set(ant.pos.x, ant.pos.y, ant.pos.z, 0.55); if (started && idle > wanderAt && !carrying) { wanderAt = idle + 14 + Math.random() * 16; const free = pearls.filter(p => p.state === 'rest' && p.k > 0.9).sort((a, b) => a.m.position.distanceTo(ant.pos) - b.m.position.distanceTo(ant.pos)); if (free.length && Math.random() < 0.6) fetchDew(free[0]); else { const p = G.lines[Math.random() < 0.65 ? 'path' : 'trail'], q = p[Math.floor((0.15 + Math.random() * 0.6) * p.length)]; ant.walkTo(q[0], q[1]); } } }
+  if (audio?.state) Object.assign(audio.state, { rain, hour, wind: U.uWind.value, season });
+  for (const p of parts) p.update?.(dt, t);
+  // 이슬
+  for (const p of pearls) { if (p.state === 'pour') { p.t += dt * 1.5; const k = Math.min(1, p.t); p.m.position.lerpVectors(p.from, wellPos, k); p.m.position.y += Math.sin(k * Math.PI) * 0.45; if (k === 1) { p.state = 'grow'; p.k = -0.5; p.m.position.set(p.x, G.height(p.x, p.z) + p.r * 0.86, p.z); p.m.scale.setScalar(0.0001); ripple(G.WELL.x, G.WELL.z, 1); audio?.drop(wellPos, 0.8); filled(); } } else if (p.state === 'grow') { p.k += dt * (0.022 + rain * 0.1); if (p.k >= 1) { p.k = 1; p.state = 'rest'; } } if (p.state !== 'held' && p.state !== 'pour') { const r = p.r * Math.max(0.0001, p.k), w = Math.sin(t * 2.1 + p.x * 9) * 0.012; p.m.scale.set(r * (1 + w), r * (0.9 - w), r * (1 + w)); } }
+  if (n % 6 === 0) { let any = false; sites.forEach((s, i) => { if (s.k < 1) { s.k = Math.min(1, s.k + dt * 6 * (0.016 + rain * 0.12)); setDew(s, i); any = true; } }); if (any) water.dew.instanceMatrix.needsUpdate = true; }
+  for (let i = falls.length; i--;) { const f = falls[i], p = f.m.position; f.v += dt * 9; p.y -= f.v * dt; f.m.scale.set(f.r * 0.85, f.r * 1.2, f.r * 0.85); const wetGround = G.height(p.x, p.z) < G.WATER_Y; if (p.y < Math.max(G.height(p.x, p.z), G.WATER_Y)) { if (wetGround) ripple(p.x, p.z, 0.6); audio?.drop(p, clamp(f.r * 3, 0.1, 0.6)); scene.remove(f.m); falls.splice(i, 1); } }
+  level += (save.well / FULL - level) * Math.min(1, dt * 0.8); { const s = 0.6 + level * 0.32, [r, y] = land.prof(s); water.pool.position.set(G.WELL.x, land.wellY + y + 0.09, G.WELL.z); water.pool.scale.set(Math.max(0.1, r - 0.06), 1, Math.max(0.1, r - 0.06)); wellPos.y = water.pool.position.y; }
+  sky.update(hour, rain, dt); air.update(sky, rain, snowing, season); water.update(rain); aim(dt);
+  if (sleepAt) { const left = (sleepAt - performance.now()) / 1000, k = clamp(1 - left / 12, 0, 1); post.S.dark.value = k; audio?.setVolume && left < 12 && audio.fade?.(1 - k); if (left < -2) { sleepAt = 0; } } post.S.time.value = t;
+}
+function frame(now) {
+  const raw = now - last; last = now; if (shooting) return; const dt = Math.min(0.05, raw / 1000), c = performance.now(); if (raw < 200) { mean += (raw - mean) * 0.05; adapt(raw); }
+  step(dt); renderer.info.reset(); if (n % (LOW ? 3 : 2) === 0 || raw > 30) renderer.shadowMap.needsUpdate = true; post.render(scene, camera, sky.sun); n++; cpu += (performance.now() - c - cpu) * 0.05;
+}
+renderer.setAnimationLoop(frame);
+/** 화면 없이도 잴 수 있게: GPU가 끝날 때까지 기다린 한 프레임 시간 */
+function bench(k = 40) { renderer.setAnimationLoop(null); const gl = renderer.getContext(), px = new Uint8Array(4), go = () => { frame(last + 16.7); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px); }; for (let i = 0; i < 6; i++) go(); const a = performance.now(); for (let i = 0; i < k; i++) go(); const ms = (performance.now() - a) / k; last = performance.now(); renderer.setAnimationLoop(frame); return +ms.toFixed(2); }
+/** 촬영용: 시각, 구도, 비를 바로 맞춘다 */
+function set(h, c, r) { hour = wantHour = h; weather = r ? 'rain' : 'clear'; rain = r; wet = r || 0.16; [want.x, want.z, want.d, want.a, want.y] = c; Object.assign(view, want); post.S.focus.value = view.d; }
+window.__garden = { ready: true, set, ctx, U, G, post, sky, land, water, pearls, save, bench, tap, photo, view, want, get hour() { return hour; }, stats: () => ({ ms: +mean.toFixed(1), cpu: +cpu.toFixed(1), calls: renderer.info.render.calls, tris: renderer.info.render.triangles, ratio: +ratio.toFixed(2), buf: renderer.getDrawingBufferSize(new THREE.Vector2()).toArray() }) };

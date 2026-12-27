@@ -1,0 +1,148 @@
+﻿import { plants } from './veg/plants.js';
+import * as T from 'three';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { U, LOW } from './shared.js';
+import { height, mossMask, noise, rng } from './ground.js';
+
+function foliage(factor=1) {
+  const mat = new T.MeshStandardMaterial({ side: T.DoubleSide, vertexColors: true, roughness: .83 });
+  mat.customProgramCacheKey = () => String(factor);
+  mat.onBeforeCompile = s => {
+    Object.assign(s.uniforms, U);
+    s.vertexShader = `
+      uniform float uTime, uWind;
+      uniform vec4 uAnt, uTouch;
+      varying float tip;
+      varying vec3 eye;
+    ` + s.vertexShader.replace('#include <begin_vertex>', `
+      vec3 transformed = position;
+      vec3 p = (instanceMatrix * vec4(position,1.)).xyz;
+      tip = clamp(position.y*${factor.toFixed(1)},0.,1.);
+      vec2 a = p.xz-uAnt.xz, b = p.xz-uTouch.xz;
+      vec2 push = a*(1.-smoothstep(.0,uAnt.w+.28,length(a)))*1.25
+                + b*(1.-smoothstep(.0,1.3,length(b)))*uTouch.w;
+      push += vec2(.047,.019)*uWind*sin(dot(p.xz,vec2(1.6,.84))+uTime*2.);
+      transformed.xz += (push * mat2(instanceMatrix[0].xz,instanceMatrix[2].xz))
+                       * tip*tip / dot(instanceMatrix[0].xz,instanceMatrix[0].xz);
+      eye = cameraPosition-p;
+    `);
+    s.fragmentShader = `
+      uniform float uWet, uSnow;
+      uniform vec3 uSunDir, uSunColor;
+      varying float tip;
+      varying vec3 eye;
+    ` + s.fragmentShader.replace('#include <color_fragment>', `
+      #include <color_fragment>
+      float top = smoothstep(.55,1.,tip);
+      diffuseColor.rgb *= (1.-.29*uWet);
+      diffuseColor.rgb = mix(diffuseColor.rgb,vec3(.68,.72,.74),top*top*uSnow);
+    `).replace('#include <roughnessmap_fragment>', `
+      #include <roughnessmap_fragment>
+      roughnessFactor -= .54*uWet*top;
+    `).replace('#include <opaque_fragment>', `
+      float through = max(0.,-dot(normalize(eye),uSunDir));
+      outgoingLight += diffuseColor.rgb*vec3(1.18,1.,.43)*uSunColor*tip*
+                       (.10+.36*pow(through,4.));
+      outgoingLight *= .46+.54*smoothstep(.12,.87,tip);
+      #include <opaque_fragment>
+    `);
+  };
+  return mat;
+}
+
+export async function create({ scene: garden, camera }) {
+  const scene = new T.Group();
+  scene.name = '식생';
+  const { scene: model } = await new GLTFLoader().loadAsync('mdl/moss.glb');
+  // 멀어질수록 잎의 법선을 위아래로 모아 반짝임을 줄인다.
+  model.traverse(m => {
+    if (!m.isMesh) return;
+    const n = m.geometry.attributes.normal, v = new T.Vector3();
+    const lift = [0,.27,.52][Number(m.name.at(-1))];
+    for (let i=0;i<n.count;i++) {
+      v.fromBufferAttribute(n,i);
+      v.y += Math.sign(v.y)*lift;
+      v.normalize();
+      n.setXYZ(i,v.x,v.y,v.z);
+    }
+  });
+  const rand = rng(1387), dew = rng(737), dewSites = [], patches = new Map();
+  const mat = foliage(), obj = new T.Object3D();
+  const spacing = LOW ? .52 : .405;
+  for (let i = -18; i < 18; i += spacing) for (let j = -14.9; j < 15; j += spacing) {
+    const x = i+spacing*rand(), z = j+spacing*rand(), mask = mossMask(x,z);
+    if (mask < rand() || height(x,z) < -.53) continue;
+    const clump = noise(x*.77,z*.77), tone = noise(x*.38+70,z*.38);
+    const kind = Math.min(2, Math.floor(noise(x*.47+5,z*.47)*3));
+    const margin = Math.min(mask,mossMask(x+.42,z),mossMask(x-.42,z),mossMask(x,z+.42),mossMask(x,z-.42));
+    const h = (.32+.74*clump+.24*rand())*(.13+.36*mask+.51*margin)*[1,.74,.6][kind];
+    const w = (1.03+.31*rand())*(.65+.35*mask)*(LOW ? 1.23 : 1);
+    obj.position.set(x,height(x,z)-.088,z);
+    obj.rotation.set((rand()-.5)*.56,rand()*6.283,(rand()-.5)*.56);
+    obj.scale.set(w,h,w);
+    obj.updateMatrix();
+    const key = [Math.floor(x/4),Math.floor(z/4),kind].join(',');
+    if (!patches.has(key)) patches.set(key, { kind, items: [] });
+    const tint = new T.Color(.055+.11*tone*tone,.112+.106*tone,.015+.01*tone).multiplyScalar(.78+.45*rand());
+    patches.get(key).items.push([obj.matrix.clone(),tint,new T.Sphere(obj.position.clone().add(new T.Vector3(0,h*.47,0)),.48+h*.37)]);
+    if (dew() < .087) {
+      const pos = model.getObjectByName('moss'+kind+0).geometry.attributes.position;
+      let id = Math.floor(dew()*pos.count);
+      for (let k=0;k<80;k++) {
+        const n = Math.floor(dew()*pos.count);
+        if (pos.getY(n)>pos.getY(id)) id=n;
+      }
+      const p = new T.Vector3().fromBufferAttribute(pos,id).applyMatrix4(obj.matrix);
+      const r = dew()<.025 ? .25 : .05+dew()**2*.11;
+      dewSites.push({x:p.x,y:p.y+r*.6,z:p.z,r});
+    }
+  }
+  const season = await plants(scene,patches,foliage);
+  // 구역별로 먼저 거르고 같은 종과 같은 해상도의 다발을 한 번에 그린다.
+  const counts = [0,0,0];
+  for (const patch of patches.values()) {
+    patch.bounds = new T.Sphere();
+    for (const item of patch.items) patch.bounds.union(item[2]);
+    counts[patch.kind] += patch.items.length;
+  }
+  const batches = counts.flatMap((count,kind)=>[0,1,2].map(level=>{
+    const geo = model.getObjectByName('moss'+kind+level).geometry;
+    const mesh = new T.InstancedMesh(geo,mat,count);
+    mesh.frustumCulled = false;
+    mesh.receiveShadow = mesh.castShadow = true;
+    mesh.setColorAt(0,new T.Color());
+    mesh.instanceMatrix.setUsage(T.DynamicDrawUsage);
+    mesh.instanceColor.setUsage(T.DynamicDrawUsage);
+    scene.add(mesh);
+    return mesh;
+  }));
+  const view = new T.Frustum(), vp = new T.Matrix4(), previous = new T.Matrix4();
+  garden.add(scene);
+  return { dewSites, update(dt,t) {
+    season(t);
+    camera.updateMatrixWorld();
+    vp.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse);
+    if (previous.equals(vp)) return;
+    previous.copy(vp);
+    view.setFromProjectionMatrix(vp);
+    // 화면 밖에서도 그림자가 안쪽으로 들어오는 가장자리만 여유를 둔다.
+    for (const plane of view.planes) plane.constant += 1.1;
+    for (const mesh of batches) mesh.count = 0;
+    for (const {bounds,kind,items} of patches.values()) {
+      if (!view.intersectsSphere(bounds)) continue;
+      for (const [matrix,tint,sphere] of items) {
+        if (!view.intersectsSphere(sphere)) continue;
+        const d = camera.position.distanceTo(sphere.center);
+        const level = d < 9 && !LOW ? 0 : d < (LOW ? 12 : 24) ? 1 : 2;
+        const mesh = batches[kind*3+level];
+        mesh.setMatrixAt(mesh.count,matrix);
+        mesh.setColorAt(mesh.count++,tint);
+      }
+    }
+    for (const mesh of batches) {
+      mesh.visible = mesh.count>0;
+      mesh.instanceMatrix.needsUpdate = mesh.instanceColor.needsUpdate = true;
+    }
+  }};
+}
+

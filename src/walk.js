@@ -1,0 +1,84 @@
+import { BOUND, walkable, height, WATER_Y, onBridge, mossMask, BRIDGE } from './ground.js';
+
+const w = 8 * BOUND.x + 1, n = w * (4 * (BOUND.z1 - BOUND.z0) + 1);
+const X = i => i % w / 4 - BOUND.x, Z = i => (i / w | 0) / 4 + BOUND.z0;
+const cost = new Uint8Array(n), parent = new Int32Array(n), dist = new Float64Array(n);
+const heap = new Int32Array(n + 1), slot = new Int32Array(n), score = new Float64Array(n);
+const dirs = [-1,1,-w,w,-w-1,-w+1,w-1,w+1];
+
+// 물가에 여유를 두고 다리 입구 양쪽은 중앙으로 유도한다.
+for (let i = 0; i < n; i++) {
+  const x = X(i), z = Z(i);
+  if (!walkable(x,z,.55)) continue;
+  if (onBridge(x,z)) {
+    if (Math.abs(z - BRIDGE.z) < .12) cost[i] = 1;
+  } else if (height(x,z) > WATER_Y + .26) cost[i] = mossMask(x,z) > .45 ? 2 : 1;
+}
+function nearest(x,z) {
+  let best = Infinity, id;
+  for (let i = 0; i < n; i++) if (cost[i]) {
+    const d = (X(i)-x)**2 + (Z(i)-z)**2;
+    if (d < best) { best = d; id = i; }
+  }
+  return id;
+}
+function put(k,i) { heap[k] = i; slot[i] = k; }
+
+// 직선이 통과하는 칸과 원래 경로 비용을 비교한다.
+function clear(a,b) {
+  const dx = (X(b)-X(a))*4, dz = (Z(b)-Z(a))*4;
+  const steps = 2*Math.max(Math.abs(dx),Math.abs(dz));
+  let sum = 0;
+  for (let j=1; j<=steps; j++) {
+    const c = cost[a+Math.round(dx*j/steps)+w*Math.round(dz*j/steps)];
+    if (!c) return false;
+    sum += c;
+  }
+  return sum * Math.sqrt(dx*dx+dz*dz) <= steps * (dist[b]-dist[a]+.01);
+}
+export function route(x,z,tx,tz) {
+  const start = nearest(x,z), end = nearest(tx,tz);
+  dist.fill(Infinity); slot.fill(0);
+  let size = 0;
+  function push(i,d,from) {
+    dist[i] = d; parent[i] = from;
+    const a = Math.abs(X(i)-X(end)), b = Math.abs(Z(i)-Z(end));
+    score[i] = d + 4*(Math.max(a,b)+(Math.SQRT2-1)*Math.min(a,b));
+    let k = slot[i] || ++size;
+    while (k>1 && score[heap[k>>1]]>score[i]) { put(k,heap[k>>1]); k >>= 1; }
+    put(k,i);
+  }
+  push(start,0,-1);
+  while (size) {
+    const i = heap[1], last = heap[size--];
+    if (i === end) break;
+    let k = 1;
+    while (2*k <= size) {
+      let j = 2*k;
+      if (j<size && score[heap[j+1]]<score[heap[j]]) j++;
+      if (score[last]<=score[heap[j]]) break;
+      put(k,heap[j]); k=j;
+    }
+    put(k,last); slot[i] = -1;
+    for (const dir of dirs) {
+      const j = i+dir, diagonal = Math.abs(dir)!==1 && Math.abs(dir)!==w;
+      if (!cost[j] || slot[j]<0) continue;
+      if (diagonal && (!cost[i+Math.sign(dir)*w] || !cost[j-Math.sign(dir)*w])) continue;
+      const d = dist[i]+cost[j]*(diagonal ? Math.SQRT2 : 1);
+      if (d < dist[j]) push(j,d,i);
+    }
+  }
+  if (!Number.isFinite(dist[end])) return [];
+  const path = [], points = [];
+  for (let i=end; i!==-1; i=parent[i]) path.push(i);
+  for (let a=path.length-1; a>0;) {
+    let b = a-1;
+    while (b>0 && clear(path[a],path[b-1])) b--;
+    points.push([X(path[b]),Z(path[b])]); a=b;
+  }
+  if (walkable(tx,tz) && Math.hypot(tx-X(end),tz-Z(end))<.19) {
+    if (points.length) points.pop();
+    points.push([tx,tz]);
+  } else if (!points.length) points.push([X(end),Z(end)]);
+  return points;
+}
