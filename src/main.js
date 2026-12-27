@@ -78,7 +78,7 @@ function ground(cx, cy) { // 화면의 한 점이 닿는 땅
 }
 const nearRay = (p, r) => ray.ray.distanceToPoint(p) < r, away = p => p.distanceTo(camera.position);
 function tap(cx, cy) {
-  const p = ground(cx, cy); if (!ant) return; const c = (critters?.list ?? []).concat(land.toyPoke ?? []).filter(c => nearRay(c.pos, Math.max(c.r, away(c.pos) * 0.012))).sort((a, b) => away(a.pos) - away(b.pos))[0];
+  const p = ground(cx, cy); if (!ant) return; const c = (critters?.list ?? []).concat(land.toyPoke ?? []).map(c => [ray.ray.distanceToPoint(c.pos) / Math.max(c.r, away(c.pos) * 0.012), c]).filter(q => q[0] < 1).sort((a, b) => a[0] - b[0])[0]?.[1]; // 겹치면 몸 한가운데에 가까운 쪽. 큰 달팽이 옆의 무당벌레도 눌린다
   if (nearRay(ant.pos, 0.55)) { errand++; ant.stop(); return; }
   const d = pearls.find(q => q.state === 'rest' && nearRay(q.m.position, Math.max(q.r * 1.5, away(q.m.position) * 0.014))); if (d && !(c && away(c.pos) < away(d.m.position) - c.r)) return fetchDew(d); // 작은 이슬이 먼저다. 생물 뒤에 가린 것만 빼고
   if (c) { c.poke(); return; }

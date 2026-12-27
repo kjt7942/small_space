@@ -120,12 +120,17 @@ function lady(root,scene,flowers,perches,rides) {
   const blooms=flowers.map(flower=>({x:flower.x,y:flower.y,z:flower.z,flower}));
   const me=ladyFlight(sites[0],[...sites,...blooms,...perches,rides.snail]);
   root.position.set(me.x,me.y,me.z);
-  const {covers,wings}=ladybird(root); root.scale.setScalar(1.3);
+  const {covers,wings,legs,feelers}=ladybird(root); let gait=0, lively=0; root.scale.setScalar(1.3);
   return {me,poke:me.poke,update(dt,time,season){
-    const site=me.step(dt,season==='winter'||U.uSunColor.value.r<=.85), open=me.wings;
+    const {x,z,yaw}=me, site=me.step(dt,season==='winter'||U.uSunColor.value.r<=.85), open=me.wings;
+    const gone=me.flying||open?0:Math.hypot(me.x-x,me.z-z)+.12*Math.abs(me.yaw-yaw), pace=dt?Math.min(1,gone/dt/.03):0;
+    lively=T.MathUtils.damp(lively,pace,8,dt); gait+=gone*34; // 디딘 발이 미끄러지지 않는 보폭
+    legs.forEach((m,i)=>{const a=gait+i*PI; m.position.set(0,.02*lively*Math.max(0,cos(a)),-.035*lively*sin(a));});
+    const twitch=Math.max(lively,.25+.75*smooth(.55,.9,sin(time*.7))); // 졸 때도 이따금 더듬이를 까딱인다
+    feelers.rotation.set(.16*twitch*sin(time*5.3),.2*twitch*sin(time*3.7),0);
     pose(root,me.x,me.y,me.z,me.yaw+PI,site.height??(()=>site.y),smooth(.08,.8,open));
     covers.forEach((m,i)=>{
-      m.rotation.set(-.42*open,(2*i-1)*open*1.08,0);
+      m.rotation.set(-.42*open-.022*(1-open)*(1+sin(time*1.9)),(2*i-1)*open*1.08,0); // 숨쉬기
       wings[i].visible=open>.45; wings[i].rotation.set(open*(-.3+.72*sin(65*time)),(2*i-1)*1.48*open,0);
     });
   }};

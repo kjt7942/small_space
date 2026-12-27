@@ -48,7 +48,7 @@ export function crawl(x, z, { seed, speed, safe, rest = [1, 3], active = [4, 11]
 export const pillWalk = () => crawl(-.72, 2.6, { seed: 19, speed: .23, safe: (x, z) => clear(x, z, .34), forward: .23 });
 /** 유니티판에서 온 달팽이. x, z는 길을 이끄는 목이고 몸은 뒤따라온다(snail.js의 spine) */
 export const landSnailWalk = () => crawl(3.4, 1.1, { seed: 811, speed: .075, turning: .09, safe: (x, z) => clear(x, z, .78) && [0, 1, 2, 3, 4, 5].every(i => solid(x + .45 * sin(i * tau / 6), z + .45 * cos(i * tau / 6)) < .12), forward: 1.3, rest: [2, 6], active: [16, 34] });
-export const ladyFlight = (home, sites) => flight(home, sites, { seed: 76, speed: 5.7, rest: [8, 25], lift: 1.55, weave: .48, prepare: .32, settle: .34, roam: .105, near: 12 });
+export const ladyFlight = (home, sites) => flight(home, sites, { seed: 76, speed: 5.7, rest: [8, 25], lift: 1.55, weave: .48, prepare: .32, settle: .34, roam: .2, near: 12 });
 const visitors = [
   { speed: 3.25, rest: [3, 6], lift: 1.15, weave: .65, near: 8 },
   { speed: 4.1, rest: [5, 12], lift: 1.95, weave: .46, near: 12 },
@@ -70,14 +70,16 @@ export function landingSites(seed) {
 const level = p => p.height ? p.height(p.x, p.z) : p.y;
 
 // 이륙과 착지는 같은 위치에서 이어지고, 중간 높이는 경로 아래의 겉면을 확인한다.
+// roam이 있으면(무당벌레) 밤과 겨울에도 굳지 않는다. 졸다가 앉은자리를 거닐고, 낮보다 드물게 자리를 옮기며, 놀라면 바로 난다.
 export function flight(home, sites, { seed, speed, rest, lift, weave = 0, prepare = 0, settle = 0, roam = 0, cruise, near = 0 }) {
   const rand = rng(seed), me = { x: home.x, y: level(home), z: home.z, yaw: 0, wings: 0, flying: false };
-  let site = home, dest, route, elapsed = 0, wait = delay(), phase = 'rest', startled = false, stride = 0, wish, dance;
+  let site = home, dest, route, elapsed = 0, wait = delay(), phase = 'rest', startled = false, stride = 0, doze = 0, wish, dance;
   if (home.flower) home.flower.claimed = true;
   function delay() { return rest[0] + rand() * (rest[1] - rest[0]); }
   function start() {
     const free = p => p !== site && !p.flower?.claimed && (!p.ride || p.ride()) && hypot(p.x - me.x, p.z - me.z) > .7;
     let choices = sites.filter(free);
+    if (me.asleep && roam) choices = choices.filter(p => p.roam); // 잠은 잎이나 이끼, 돌에서 잔다
     const rides = choices.filter(p => p.ride);
     if (near) {
       const local = rand() < .72;
@@ -135,8 +137,9 @@ export function flight(home, sites, { seed, speed, rest, lift, weave = 0, prepar
         if (elapsed > dance.join + dance.seconds) { site = { x, z, y: me.y }; phase = 'rest'; start(); }
       } else if (phase === 'rest') {
         if (site.ride) { Object.assign(me, { x: site.x, y: site.y, z: site.z }); if (!site.ride()) startled = true; } // 탄 생물과 함께 움직인다
-        if (!resting && (startled || (wait -= dt) <= 0)) { startled = false; start(); }
-        else if (!resting && site.roam && roam) {
+        if (resting && roam && (doze -= dt) < -9) doze = 2 + rand() * 4;
+        if ((!resting || roam) && (startled || (wait -= resting ? dt / 2 : dt) <= 0)) { startled = false; start(); }
+        else if ((!resting || doze < 0) && site.roam && roam) {
           stride += dt;
           const a = stride * roam / site.roam * .62, r = site.roam * sin(a * .43);
           const x = site.x + r * sin(a), z = site.z + r * cos(a);

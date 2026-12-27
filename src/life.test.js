@@ -56,8 +56,11 @@ assert.ok(visited.size >= 7 && changed >= 10 && far > 12, [visited.size, changed
 assert.ok([...visited].some(({x,z}) => ROCKS.some(o => x === o.x && z === o.z)));
 assert.equal(lady.wings, 0);
 const winter = {...lady};
-lady.poke(); for (let i = 0; i < 90; i++) lady.step(dt, true);
-assert.equal(distance(winter, lady), 0);
+let naps = 0, strolls = 0, moves = 0, at = lady.site;
+for (let i = 0; i < 3600; i++) { const { x, z } = lady; lady.step(dt, true); moves += lady.site !== at; at = lady.site; if (lady.x === x && lady.z === z) naps++; else strolls++; }
+assert.ok(naps > 400 && strolls > 600 && moves > 1, '무당벌레가 겨울에 굳음 ' + [naps, strolls, moves]);
+lady.poke(); let woke = false; for (let i = 0; i < 600; i++) { lady.step(dt, true); woke ||= lady.flying; }
+assert.ok(woke && !lady.flying && lady.site.roam && distance(winter, lady) > .5, '겨울에 만져도 날지 않음');
 console.log('무당벌레 착지점', visited.size, '최장 이동', far.toFixed(1));
 
 const blooms = [[7,2],[9,-1],[8,-5],[11,-6]].map(([x,z],i) => ({x,y:height(x,z)+1.2+.26*i,z}));

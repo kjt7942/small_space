@@ -58,7 +58,7 @@ export function butterfly(name) {
 
 // ---- 칠성무당벌레 ----
 export function ladybird(root) {
-  const dark = C(0x120d0b), ivory = C(0xd9cba6), body = [], black = 0x1a1210;
+  const dark = C(0x120d0b), ivory = C(0xd9cba6), body = [], feel = [], tripods = [[], []], black = 0x1a1210;
   body.push(ball(0, 0.077, 0, 0.180, 0.062, 0.245, black));
   // 앞가슴등판: 까만 바탕의 앞 귀퉁이에 상앗빛 무늬
   const shield = new T.SphereGeometry(1, 56, 36); { const p = shield.attributes.position; for (let i = 0; i < p.count; i++) { const x = p.getX(i), y = p.getY(i), z = p.getZ(i); p.setXYZ(i, x * (0.142 - 0.022 * ss(-z, 0, 1)), 0.128 + y * 0.068, -0.178 + z * 0.088 + 0.03 * x * x); } shield.computeVertexNormals(); }
@@ -66,14 +66,15 @@ export function ladybird(root) {
   gloss.push(ball(0, 0.103, -0.262, 0.074, 0.052, 0.048, (x, y, z) => dark.clone().lerp(ivory, ss(0.016 - Math.hypot(abs(x) - 0.030, y - 0.135), 0, 0.006))));
   for (const s of [-1, 1]) {
     gloss.push(ball(s * 0.062, 0.110, -0.272, 0.019, 0.023, 0.023, 0x060404, 16));
-    body.push(rod([[s * 0.040, 0.088, -0.300], [s * 0.066, 0.086, -0.335], [s * 0.098, 0.090, -0.348], [s * 0.120, 0.094, -0.345]], t => 0.0048 + 0.0062 * ss(t, 0.72, 0.9) - 0.006 * ss(t, 0.95, 1), 0x7a4a24, 7)); // 짧은 곤봉 더듬이
+    feel.push(rod([[s * 0.040, 0.088, -0.300], [s * 0.066, 0.086, -0.335], [s * 0.098, 0.090, -0.348], [s * 0.120, 0.094, -0.345]], t => 0.0048 + 0.0062 * ss(t, 0.72, 0.9) - 0.006 * ss(t, 0.95, 1), 0x7a4a24, 7)); // 짧은 곤봉 더듬이
     body.push(rod([[s * 0.022, 0.078, -0.305], [s * 0.034, 0.055, -0.325], [s * 0.040, 0.045, -0.318]], t => 0.007 * (1 - 0.5 * t), 0x3a2416, 6));
-    for (const [z, fwd] of [[-0.13, -0.10], [0.0, 0.015], [0.12, 0.12]]) { // 넓적다리, 종아리, 발마디
+    for (const [i, [z, fwd]] of [[-0.13, -0.10], [0.0, 0.015], [0.12, 0.12]].entries()) { // 넓적다리, 종아리, 발마디
       const x = s * 0.225, Z = z + fwd * 0.55, e = z + fwd;
-      body.push(rod([[s * 0.09, 0.058, z], [s * 0.165, 0.074, z + fwd * 0.25], [x, 0.082, Z]], t => 0.013 + 0.011 * sin(PI * t), black, 9), rod([[x, 0.082, Z], [s * 0.255, 0.045, (Z + e) / 2], [s * 0.272, 0.014, e]], t => 0.011 - 0.003 * t, black, 8), rod([[s * 0.272, 0.014, e], [s * 0.293, 0.007, e + fwd * 0.12], [s * 0.318, 0.006, e + fwd * 0.22]], t => 0.0075 + 0.002 * sin(t * PI * 5), 0x2c1c14, 7));
+      tripods[(i + (s > 0)) % 2].push(rod([[s * 0.09, 0.058, z], [s * 0.165, 0.074, z + fwd * 0.25], [x, 0.082, Z]], t => 0.013 + 0.011 * sin(PI * t), black, 9), rod([[x, 0.082, Z], [s * 0.255, 0.045, (Z + e) / 2], [s * 0.272, 0.014, e]], t => 0.011 - 0.003 * t, black, 8), rod([[s * 0.272, 0.014, e], [s * 0.293, 0.007, e + fwd * 0.12], [s * 0.318, 0.006, e + fwd * 0.22]], t => 0.0075 + 0.002 * sin(t * PI * 5), 0x2c1c14, 7));
     }
   }
-  mesh(root, mergeGeometries(body), new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.42, side: T.DoubleSide }));
+  const horn = new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.42, side: T.DoubleSide }); mesh(root, mergeGeometries(body), horn);
+  const legs = tripods.map(g => mesh(root, mergeGeometries(g), horn)), feelers = mesh(root, mergeGeometries(feel).translate(0, -0.088, 0.29), horn); feelers.position.set(0, 0.088, -0.29); // 세 발씩 번갈아 딛는다
   // 딱지날개의 잔 점각: 가까이서만 보인다
   const g = board(512, 512), r = random(5); g.fillStyle = '#999'; g.fillRect(0, 0, 512, 512); for (let i = 0; i < 2600; i++) blot(g, r() * 512, r() * 512, 2 + r() * 2.5, '30,30,30', 0.55); const pits = picture(g); pits.wrapS = pits.wrapT = T.RepeatWrapping; pits.repeat.set(2, 1.5);
   const lacquer = new T.MeshPhysicalMaterial({ vertexColors: true, roughness: 0.42, bumpMap: pits, bumpScale: 0.5, clearcoat: 1, clearcoatRoughness: 0.09, side: T.DoubleSide }); mesh(root, mergeGeometries(gloss), lacquer);
@@ -90,5 +91,5 @@ export function ladybird(root) {
     e.setAttribute('color', new T.Float32BufferAttribute(col, 3)); e.computeVertexNormals(); const m = mesh(root, e, lacquer); m.position.set(s * 0.002, 0.087, -0.163); covers.push(m);
     const w = mesh(root, new T.PlaneGeometry(0.52, 0.22, 10, 4).rotateX(-PI / 2).translate(0.26, 0, 0).rotateY(-PI / 2).scale(s, 1, 1), veilMat); w.castShadow = false; w.position.set(s * 0.066, 0.098, -0.12); wings.push(w);
   }
-  return { covers, wings };
+  return { covers, wings, legs, feelers };
 }
