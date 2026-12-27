@@ -6,14 +6,14 @@ import { FullScreenQuad } from 'three/addons/postprocessing/Pass.js';
 const VERT = 'varying vec2 vUv; void main(){ vUv=uv; gl_Position=vec4(position.xy,0.,1.); }';
 const HEAD = `varying vec2 vUv; uniform sampler2D tC,tD; uniform vec2 px,tanH; uniform float near,far,focus,aper,maxR;
   float dist(vec2 u){ float z=texture2D(tD,u).x*2.-1.; return 2.*near*far/(far+near-z*(far-near)); }
-  float coc(float d){ return clamp((d-focus)/d*aper,-1.,1.); } // 음수 = 초점보다 앞, 크기 1 = maxR
+  float coc(float d){ float z=(d-focus)/d; return clamp(sign(z)*max(abs(z)-.27,0.)*aper,-1.,1.); } // 음수 = 초점보다 앞, 크기 1 = maxR. 초점 거리의 0.79~1.37배는 흐림 없음
   float ign(vec2 p){ return fract(52.9829*fract(dot(p,vec2(.06711,.00584)))); }`;
 const target = (o = {}) => new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, depthBuffer: false, ...o });
 
 export function createPost(renderer, { samples = 4, taps = 56 } = {}) {
   const S = {
     tC: { value: null }, tD: { value: null }, tL: { value: null }, tB: { value: null }, tA: { value: null }, px: { value: new THREE.Vector2() }, tanH: { value: new THREE.Vector2() },
-    near: { value: 0 }, far: { value: 0 }, focus: { value: 20 }, aper: { value: 1.6 }, maxR: { value: 0.012 }, asp: { value: 1 },
+    near: { value: 0 }, far: { value: 0 }, focus: { value: 20 }, aper: { value: 1.2 }, maxR: { value: 0.006 }, asp: { value: 1 },
     tG: { value: null }, toGobo: { value: new THREE.Matrix4() }, toWorldY: { value: new THREE.Vector4() }, beam: { value: new THREE.Color() }, sunV: { value: new THREE.Vector3() },
     haze: { value: new THREE.Color() }, hazeK: { value: 0 }, time: { value: 0 }, sat: { value: 1.02 }, dark: { value: 0 }, grain: { value: 1 }, warm: { value: new THREE.Color(1, 1, 1) },
   };
@@ -103,9 +103,9 @@ export function createPost(renderer, { samples = 4, taps = 56 } = {}) {
   /** 멈춘 장면을 w x h로 n번 쌓아 찍는다. 렌즈 구멍의 여러 자리에서 보므로 보케, 부드러운 그림자, 계단 없는 테두리가 한꺼번에 나온다 */
   async function photo(scene, camera, sun, w, h, n = 160, tick = () => {}) {
     const keep = [W, H], cam = camera.clone(), sum = target({ type: THREE.FloatType }), sunAt = sun.position.clone(); resize(w, h); sum.setSize(w, h);
-    cam.aspect = w / h; cam.updateProjectionMatrix(); const f = S.focus.value, t = Math.tan(cam.fov * Math.PI / 360), R = S.aper.value * S.maxR.value * 2 * f * t * cam.aspect;
+    cam.aspect = w / h; cam.updateProjectionMatrix(); const f = S.focus.value, t = Math.tan(cam.fov * Math.PI / 360), R = 0.6 * S.aper.value * S.maxR.value * 2 * f * t * cam.aspect; // 진짜 렌즈에는 또렷한 구간이 없어 구멍을 줄여 화면과 비슷하게 맞춘다
     const X = new THREE.Vector3(), Y = new THREE.Vector3(), Z = new THREE.Vector3(), at = camera.position.clone(), P8 = cam.projectionMatrix.elements[8], P9 = cam.projectionMatrix.elements[9]; camera.matrixWorld.extractBasis(X, Y, Z);
-    render(scene, camera, sun); renderer.setRenderTarget(sum); renderer.clear(); const aper = S.aper.value; S.aper.value *= 2.4 / Math.sqrt(n); // 표본 사이의 틈은 작은 보케로 메운다
+    render(scene, camera, sun); renderer.setRenderTarget(sum); renderer.clear(); const aper = S.aper.value; S.aper.value *= 1.4 / Math.sqrt(n); // 표본 사이의 틈은 작은 보케로 메운다
     const auto = renderer.autoClear; renderer.autoClear = false;
     for (let i = 0; i < n; i++) {
       const r = Math.sqrt((i + 0.5) / n) * R, a = i * 2.39996, dx = Math.cos(a) * r, dy = Math.sin(a) * r, j = [(i * 0.7549) % 1 - 0.5, (i * 0.5698) % 1 - 0.5];
