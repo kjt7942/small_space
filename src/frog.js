@@ -1,6 +1,6 @@
 // 청개구리: 개울가를 따라 걷고, 뛰고, 이따금 개울을 건너뛴다. 몸은 tools/bake_frog.mjs가 빚어 둔 것(mdl/frog.bin)을 뼈대로 움직인다. 앞이 +z, 몸길이 1
 import * as THREE from 'three';
-import { height, walkable, mossMask, smooth, rng, lines, BRIDGE } from './ground.js';
+import { height, stand, walkable, mossMask, smooth, rng, lines, BRIDGE } from './ground.js';
 
 const V = (...a) => new THREE.Vector3(...a), { sin, cos, PI, hypot, atan2, max, min, abs, exp } = Math, wrap = a => atan2(sin(a), cos(a)), UP = V(0, 1, 0);
 export const SIZE = 1.5;
@@ -21,7 +21,7 @@ export function restPose() {
 }
 
 // ---- 어디로 어떻게 갈지. 그림과 무관하다 ----
-const mid = z => lines.brook.reduce((a, b) => abs(b[1] - z) < abs(a[1] - z) ? b : a)[0], floor = (x, z) => height(x, z) + 0.2 * mossMask(x, z);
+const mid = z => lines.brook.reduce((a, b) => abs(b[1] - z) < abs(a[1] - z) ? b : a)[0], floor = (x, z) => stand(x, z) + 0.2 * mossMask(x, z);
 /** 물가에서 설 만한 자리. side: -1 왼쪽, 1 오른쪽 */
 export function bank(side, z) { const c = mid(z); for (let d = 0.9; d < 3; d += 0.1) { const x = c + side * d; if (abs(z - BRIDGE.z) > 0.8 && walkable(x, z, 0.6) && height(x, z) > -0.36 && abs(height(x + 0.5, z) - height(x - 0.5, z)) < 0.3) return { x, z, side }; } return null; }
 const HOME = [[0.37, -0.06], [-0.37, -0.06], [0.26, 0.35], [-0.26, 0.35]]; // 뒷발 둘, 앞발 둘

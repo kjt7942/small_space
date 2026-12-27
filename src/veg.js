@@ -2,7 +2,7 @@ import { plants } from './veg/plants.js';
 import * as T from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { U, LOW } from './shared.js';
-import { height, mossMask, noise, rng } from './ground.js';
+import { height, stand, mossMask, noise, rng } from './ground.js';
 
 function foliage(factor=1) {
   const mat = new T.MeshStandardMaterial({ side: T.DoubleSide, vertexColors: true, roughness: .83 });
@@ -74,7 +74,7 @@ export async function create({ scene: garden, camera, season: climate }) {
   const spacing = LOW ? .52 : .405;
   for (let i = -18; i < 18; i += spacing) for (let j = -14.9; j < 15; j += spacing) {
     const x = i+spacing*rand(), z = j+spacing*rand(), mask = mossMask(x,z);
-    if (mask < rand() || height(x,z) < -.53) continue;
+    if (mask < rand() || height(x,z) < -.53 || stand(x,z) > height(x,z)) continue;
     const clump = noise(x*.77,z*.77), tone = noise(x*.38+70,z*.38);
     const kind = Math.min(2, Math.floor(noise(x*.47+5,z*.47)*3));
     const margin = Math.min(mask,mossMask(x+.42,z),mossMask(x-.42,z),mossMask(x,z+.42),mossMask(x,z-.42));

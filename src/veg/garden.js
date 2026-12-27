@@ -11,7 +11,6 @@ import { rimeShrubs, frostMat } from '../boong/rime.js';
 import { openBurr, chestnut } from '../boong/rollers.js';
 import { acorn } from '../boong/squirrel.js';
 import { kakiSkin, kakiCalyx } from '../boong/kaki.js';
-import { slab } from '../boong/crafts.js';
 import { duckweed } from '../boong/rice.js';
 
 // 원본은 높이 또는 반지름이 1인 모델도 있어 종류별로 정원 크기에 맞춘다.
@@ -71,8 +70,6 @@ export function garden(scene,tufts,caps,leaves,sticks) {
   const ripe=skin('crop'), shader=ripe.onBeforeCompile; ripe.customProgramCacheKey=()=>'ripe'; // 검은 얼룩은 상한 것처럼 보여 익은 빛깔로 덮는다
   ripe.onBeforeCompile=sh=>{ shader(sh); sh.fragmentShader=sh.fragmentShader.replace('#include <color_fragment>','#include <color_fragment>\n diffuseColor.rgb=mix(diffuseColor.rgb,max(diffuseColor.rgb,vec3(.70,.135,.006)),.88);'); };
   scatter([kakiSkin(36,64)],ripe,kakiAt); scatter([kakiCalyx(14,8)],kaki,kakiAt);
-  scatter([slab(77,true)],new T.MeshStandardMaterial({color:0x706254,roughness:.97}),
-    [[-9.4,1.9,.56],[-10.45,2.15,.44]]);
   scatter([duckweed(1),duckweed(2)],plain,BROOK.slice(1,-1).map(([x,z])=>[x+.36,z===3?z+2.1:z,1.05,WATER_Y+.012]),false);
   // 겨울이 아닌 계절의 것은 처음 필요할 때 심는다
   let warm, autumnal, spring, gust, petals, now;

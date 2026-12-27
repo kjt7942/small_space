@@ -10,15 +10,15 @@ export const pbr = async n => { const flip = n !== 'rock', [map, normalMap, m] =
   return { map, normalMap, m }; };
 
 // 돌, 담, 껍질에 함께 쓰는 재질: 세 방향 투영은 쓰지 않고 uv를 쓴다. 위쪽 면에 이끼, 젖으면 진하고 반들거림
-function stone(p, { moss, grow = 0, low = 0, tint = 0xffffff, normal = 1, rough = 1 } = {}) {
-  const m = new THREE.MeshStandardMaterial({ color: tint, map: p.map, normalMap: p.normalMap, normalScale: new THREE.Vector2(normal, normal), roughness: rough });
+function stone(p, { moss, grow = 0, low = 0, tint = 0xffffff, normal = 1, rough = 1, painted = false } = {}) {
+  const m = new THREE.MeshStandardMaterial({ color: tint, map: p.map, normalMap: p.normalMap, normalScale: new THREE.Vector2(normal, normal), roughness: rough, vertexColors: painted });
   m.onBeforeCompile = s => {
     Object.assign(s.uniforms, { tM: { value: p.m }, uWet: U.uWet, uSnow: U.uSnow, tMoss: { value: moss?.map ?? null } });
     s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vW,vWN;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvW=(modelMatrix*vec4(position,1.)).xyz; vWN=normalize(mat3(modelMatrix)*normal);');
-    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vW,vWN; uniform sampler2D tM,tMoss; uniform float uWet,uSnow; float gR; float gMoss;')
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vW,vWN; uniform sampler2D tM,tMoss; uniform float uWet,uSnow; float gR; float gMoss;\nfloat h3(vec2 p){ p=fract(p*vec2(123.34,456.21)); p+=dot(p,p+45.32); return fract(p.x*p.y); } float vn2(vec2 p){ vec2 i=floor(p),f=fract(p); f=f*f*(3.-2.*f); return mix(mix(h3(i),h3(i+vec2(1,0)),f.x),mix(h3(i+vec2(0,1)),h3(i+1.),f.x),f.y); }')
       .replace('#include <map_fragment>', `#include <map_fragment>
         vec3 pm=texture2D(tM,vMapUv).rgb; gR=pm.g; diffuseColor.rgb*=mix(.45,1.,pm.r); gMoss=0.;
-        ${moss ? `float up=smoothstep(.35,.9,vWN.y+pm.b*.35-.12)*${grow.toFixed(2)}+${low.toFixed(2)}*(1.-smoothstep(.0,2.6,vW.y+pm.b*2.)); gMoss=clamp(up,0.,1.); vec3 mo=texture2D(tMoss,vW.xz*.42+vW.y*.2).rgb; diffuseColor.rgb=mix(diffuseColor.rgb,mo*vec3(.72,.86,.5),gMoss*.85);` : ''}
+        ${moss ? `float up=smoothstep(.35,.9,vWN.y+pm.b*.35-.12)*${grow.toFixed(2)}+${low.toFixed(2)}*(1.-smoothstep(.0,2.6,vW.y+pm.b*2.)); ${painted ? 'up+=smoothstep(.25,.75,vColor.a+(pm.b-.5)*.5)*smoothstep(-.2,.5,vWN.y);' : ''} gMoss=clamp(up,0.,1.); ${painted ? `mat2 tr=mat2(.8,.6,-.6,.8); float fz=.45*vn2(vMapUv*290.)+.35*vn2(tr*vMapUv*127.)+.2*vn2(tr*tr*vMapUv*53.), pt=vn2(tr*vMapUv*11.)*.6+vn2(vMapUv*27.)*.4; gMoss=smoothstep(.42,.70,gMoss*(.25+.75*pt)+.42*(fz-.5)+.12); vec3 mo=mix(vec3(.020,.030,.007),vec3(.105,.125,.030),smoothstep(.2,.8,fz))*(.75+.5*pt);` : 'vec3 mo=texture2D(tMoss,vW.xz*.42+vW.y*.2).rgb;'} diffuseColor.rgb=mix(diffuseColor.rgb,mo*vec3(.72,.86,.5),gMoss*.85);` : ''}
         diffuseColor.rgb*=mix(1.,.55,uWet*(1.-gMoss*.5)); float fr=uSnow*smoothstep(.45,.95,vWN.y+pm.b*.3); diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.62,.67,.72),fr*.4);`)
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor=mix(clamp(gR*roughness,.05,1.),.95,gMoss); roughnessFactor=mix(roughnessFactor,.22+.3*gR,uWet*.75*(1.-gMoss));');
   };
@@ -26,6 +26,26 @@ function stone(p, { moss, grow = 0, low = 0, tint = 0xffffff, normal = 1, rough 
 }
 function shade(geo) { geo.computeVertexNormals(); return geo; }
 const put = (scene, geo, mat, x = 0, y = 0, z = 0) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); m.castShadow = m.receiveShadow = true; scene.add(m); return m; };
+
+function flagstone(o, low) {
+  const na = low ? 120 : 260, top = low ? 26 : 64, side = low ? 10 : 22, w = na + 1, P = [], K = [], T = [], I = [], C = new THREE.Color(), rust = new THREE.Color(0xa8744a), pale = new THREE.Color(0xf2ead8);
+  for (let i = 0; i <= na; i++) {
+    const a = i / na * Math.PI * 2, c = Math.cos(a), s = Math.sin(a); let lo = 0, hi = o.r * 1.6; for (let k = 0; k < 22; k++) { const m = (lo + hi) / 2; if (G.slabIn(o, o.x + c * m, o.z + s * m) > 0) lo = m; else hi = m; }
+    const rim = G.slabY(o, o.x + c * lo, o.z + s * lo, 0);
+    for (let j = 0; j <= top + side; j++) {
+      const t = Math.min(1, j / top), under = Math.max(0, j - top) / side, layer = Math.floor((under + 0.25 * G.noise(c * 3 + o.seed, s * 3)) * 6), out = under ? (G.noise(c * 6 + layer * 7.3, s * 6 + o.seed) - 0.45) * 0.05 * Math.min(1, under * 5) + (G.noise(a * 40, under * 26) - 0.5) * 0.01 + 0.03 * under : 0; // 켜마다 들쭉날쭉한 옆면
+      const r = lo * (1 - (1 - t) ** 1.35) + out, x = o.x + c * r, z = o.z + s * r, d = under ? 0 : G.slabIn(o, x, z), y = under ? rim - under * 0.45 : G.slabY(o, x, z, Math.max(0, d)); P.push(x, y, z);
+      const reach = r + under * 0.45; T.push((o.x + c * reach) * 0.5, (o.z + s * reach) * 0.5);
+      const e = 0.012, dip = under ? 0 : (G.slabY(o, x + e, z) + G.slabY(o, x - e, z) + G.slabY(o, x, z + e) + G.slabY(o, x, z - e)) / 4 - y, n = G.fbm(x * 3 + 9, z * 3, 3), low01 = under ? Math.max(0, 1 - (y - G.height(x, z)) / 0.09) : 0; // dip: 둘레보다 꺼진 만큼 = 틈
+      C.setScalar(1).lerp(rust, 0.7 * G.smooth(0.42, 0.6, n)).lerp(pale, 0.5 * G.smooth(0.0005, 0.005, -dip)).multiplyScalar((0.82 + 0.3 * G.noise(x * 45, z * 45 + y * 60)) * (1 - 0.32 * G.smooth(0.0005, 0.005, dip)) * (1 - 0.6 * Math.min(1, low01)) * (under ? 0.82 - 0.2 * (layer % 2) : 1));
+      const mossy = Math.min(1, 0.7 * G.smooth(0.001, 0.005, dip) + 1.1 * G.smooth(-0.15, 0, -d) * G.smooth(0.36, 0.54, G.fbm(x * 2.4 + 30, z * 2.4, 3)) + 0.5 * low01); C.lerp(new THREE.Color(1.5, 1.5, 1.5), 0.8 * G.smooth(0.3, 0.8, mossy)); K.push(C.r, C.g, C.b, mossy);
+    }
+  }
+  const h = top + side + 1; for (let i = 0; i < na; i++) for (let j = 0; j < h - 1; j++) { const p = i * h + j, q = p + h; if (j) I.push(p, q, p + 1); I.push(q, q + 1, p + 1); }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(T, 2)); g.setAttribute('color', new THREE.Float32BufferAttribute(K, 4)); g.setIndex(I); shade(g);
+  const N = g.attributes.normal; for (let j = 0; j < h; j++) { const a = j, b = na * h + j, v = new THREE.Vector3().fromBufferAttribute(N, a).add(new THREE.Vector3().fromBufferAttribute(N, b)).normalize(); N.setXYZ(a, v.x, v.y, v.z); N.setXYZ(b, v.x, v.y, v.z); } // 처음과 끝이 만나는 이음매
+  return g;
+}
 
 const pictures = Promise.all(['soil', 'litter', 'moss', 'rock', 'brick', 'plaster', 'bark'].map(pbr)); // 렌더러와 하늘을 만드는 동안 미리 받아 푼다
 const GRID = { w: 46, d: 40, nx: LOW ? 300 : 640, nz: LOW ? 260 : 560, dz: -0.5 }, relief = new Promise((ok, no) => { const w = new Worker(new URL('./ground.worker.js', import.meta.url), { type: 'module' }); w.onmessage = e => { ok(e.data); w.terminate(); }; w.onerror = no; w.postMessage(GRID); });
@@ -59,6 +79,9 @@ export async function createLand(scene, low) {
   // 돌: 스캔한 이끼 돌
   const rm = stone(rock, { moss, grow: 0.55, normal: 1.1 }), set = (await new GLTFLoader().loadAsync('mdl/rocks.glb')).scene, kinds = []; set.traverse(o => o.isMesh && kinds.push(o));
   const stones = G.ROCKS.map(o => { const k = kinds[o.id % kinds.length], m = put(scene, k.geometry, rm, o.x, G.height(o.x, o.z) - o.s * 0.16, o.z); m.scale.setScalar(o.s * 1.08); m.rotation.y = o.yaw; return m; });
+
+  // 디딤돌: 쪼개진 판석을 윗면은 촘촘히, 옆면은 켜켜이 빚는다. 칠의 네 번째 값은 틈에 낀 이끼
+  const sm = stone(plaster, { moss, normal: 2.2, painted: true, tint: 0xa3988a }); for (const o of G.SLABS) put(scene, flagstone(o, low), sm);
 
   // 담벼락: 오래된 벽돌을 높이 그림만큼 실제로 밀어낸다
   const wall = new THREE.PlaneGeometry(64, 26, low ? 200 : 520, low ? 80 : 210), W = wall.attributes.position, uv = wall.attributes.uv; const img = brick.m.image, cv = new OffscreenCanvas(512, 512), cx = cv.getContext('2d'); cx.drawImage(img, 0, 0, 512, 512); const px = cx.getImageData(0, 0, 512, 512).data;

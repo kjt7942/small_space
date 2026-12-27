@@ -69,6 +69,19 @@ export function normal(x, z, e = 0.06) {
   const a = height(x - e, z) - height(x + e, z), b = height(x, z - e) - height(x, z + e), l = Math.hypot(a, 2 * e, b);
   return [a / l, 2 * e / l, b / l];
 }
+// 샛길의 디딤돌: 결 따라 쪼개진 판석. n = 모서리 수, up = 땅 위로 드러난 두께
+export const SLABS = [{ x: -9.66, z: 2.02, r: 0.6, n: 7, seed: 3, up: 0.085 }, { x: -10.86, z: 2.42, r: 0.47, n: 6, seed: 11, up: 0.07 }].map(o => {
+  const q = rng(o.seed * 97), rim = Array.from({ length: 12 }, (_, i) => height(o.x + 0.8 * o.r * Math.cos(i * 0.5236), o.z + 0.8 * o.r * Math.sin(i * 0.5236))), y = (height(o.x, o.z) + 2 * Math.max(...rim)) / 3, turn = q() * 6; return { ...o, y, tilt: [(q() - 0.5) * 0.07, (q() - 0.5) * 0.07], cut: Array.from({ length: o.n }, (_, i) => { const a = turn + (i + 0.6 * (q() - 0.5)) * 6.283 / o.n; return [Math.cos(a), Math.sin(a), o.r * (0.8 + 0.3 * q())]; }) };
+});
+/** 판석 가장자리에서 안쪽으로 들어온 거리(밖이면 음수) */
+export function slabIn(o, x, z) { const u = x - o.x, v = z - o.z; let s = 0; for (const [a, b, d] of o.cut) s += Math.exp(-(d - a * u - b * v) * 22); return -Math.log(s) / 22 + (fbm(x * 5 + o.seed, z * 5, 3) - 0.44) * 0.09 + (noise(x * 31, z * 31) - 0.5) * 0.008; }
+/** 판석 윗면의 높이. 얇은 켜가 계단처럼 떨어져 나가고 모서리는 닳아 둥글다 */
+export function slabY(o, x, z, d = slabIn(o, x, z)) {
+  const u = x - o.x, v = z - o.z, f = 1.2 + (u * o.cut[0][0] + v * o.cut[0][1]) / o.r * 1.5 + (Math.abs(noise(x * 2.3 + o.seed, z * 2.3) - 0.5) * 2 + 0.6 * Math.abs(noise(x * 6.1, z * 6.1) - 0.5)) * 1.3, k = Math.floor(f), step = k + smooth(0.82, 1, f - k), worn = 1 - smooth(0, 0.075, d);
+  return o.y + o.up + o.tilt[0] * u + o.tilt[1] * v + (step - 1.5) * 0.010 + (fbm(x * 6, z * 6, 5) - 0.46) * 0.042 - 0.045 * worn * worn;
+}
+/** 발이 닿는 높이: 땅이나 디딤돌 */
+export function stand(x, z) { let y = height(x, z); for (const o of SLABS) if (Math.hypot(x - o.x, z - o.z) < o.r * 1.3) { const d = slabIn(o, x, z); if (d > 0) y = Math.max(y, slabY(o, x, z, d)); } return y; }
 /** 큰 것(돌, 우물, 가로등, 장난감 차)에서 떨어진 거리. 음수면 그 안 */
 export function clearance(x, z) {
   let m = Math.min(Math.hypot(x - WELL.x, z - WELL.z) - WELL.r, Math.hypot(x - LAMP.x, z - LAMP.z) - LAMP.r, Math.hypot(x - TOY.x, z - TOY.z) - TOY.r, Math.hypot(x - BUTTON.x, z - BUTTON.z) - BUTTON.r, z - WALL_Z);

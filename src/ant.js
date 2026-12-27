@@ -1,7 +1,7 @@
 ﻿import * as T from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { height, onBridge, BRIDGE, ROCKS, mossMask, smooth } from './ground.js';
+import { height, stand, onBridge, BRIDGE, ROCKS, mossMask, smooth } from './ground.js';
 import { U } from './shared.js';
 import { route } from './walk.js';
 
@@ -10,7 +10,7 @@ const clamp = T.MathUtils.clamp;
 const angle = a => Math.atan2(sin(a),cos(a));
 const stones = ROCKS.map(o=>({...o,y:height(o.x,o.z)}));
 function floor(x,z) {
-  let y = height(x,z);
+  let y = stand(x,z);
   if (onBridge(x,z)) {
     // veg/plants.js의 나뭇가지 중심선을 따라 둥근 단면 위에 착지한다.
     const t=.5+(x-BRIDGE.x)/(2*BRIDGE.half);
