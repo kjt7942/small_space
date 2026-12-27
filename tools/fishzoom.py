@@ -14,6 +14,6 @@ with sync_playwright() as p:
     else: sys.exit('안 열림')
     g.wait_for_timeout(500); sheet = Image.new('RGB', (1200, 2100))
     for i, (yaw, a) in enumerate([(1.57, 6), (1.9, 50), (-1.57, 7)]):
-        g.evaluate("""([yaw,a])=>{const G=__garden,s=G.ctx.critters.fish; s.step=()=>{}; s.fish.forEach((f,i)=>{if(i%3)return f.size=0;const k=i/3;Object.assign(f,a<30?{x:.55+(k%3-1)*1.02,z:4.3,y:G.G.height(1,4)+1.22-(k/3|0)*.5}:{x:.55+(k%3-1)*1.02,z:4.3+((k/3|0)-1)*.62,y:G.G.height(1,4)+.6},{size:.98,yaw,climb:0,turn:.12,amp:.5,way:0})}); if(a===7)s.fish.forEach((f,i)=>{f.size=0;if(i===0||i===9)Object.assign(f,{x:1,y:G.G.height(0,4)+(i?.15:1.0),z:4.9,size:2.1,amp:.15,turn:0})}); G.want.a=G.view.a=a;}""", [yaw, a]); g.wait_for_timeout(500)
+        g.evaluate("""([yaw,a])=>{const G=__garden,s=G.ctx.critters.fish; s.step=()=>{}; s.fish.forEach((f,i)=>{if(i%3)return f.size=0;const k=i/3;Object.assign(f,a<30?{x:.55+(k%3-1)*1.02,z:4.3,y:G.G.height(1,4)+1.22-(k/3|0)*.5}:{x:.55+(k%3-1)*1.02,z:4.3+((k/3|0)-1)*.62,y:G.G.height(1,4)+.6},{size:.98,yaw,climb:0,turn:.12,amp:.5,way:0})}); if(a===7)s.fish.forEach((f,i)=>{f.size=0;if(i===0||i===9)Object.assign(f,{x:1,y:G.G.height(0,4)+(i?.32:1.0),z:i?5.9:4.9,size:2.1,amp:.15,turn:0})}); G.want.a=G.view.a=a;}""", [yaw, a]); g.wait_for_timeout(500)
         g.screenshot(path=str(out / 'z.png')); sheet.paste(Image.open(out / 'z.png').convert('RGB'), (0, i * 700))
     sheet.save(out / 'Z.jpg', quality=93); b.close()
