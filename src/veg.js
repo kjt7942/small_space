@@ -11,7 +11,7 @@ function foliage(factor=1) {
     Object.assign(s.uniforms, U);
     s.vertexShader = `
       uniform float uTime, uWind;
-      uniform vec4 uAnt, uTouch;
+      uniform vec4 uAnt, uTouch, uFrog;
       varying float tip;
       varying vec3 eye;
     ` + s.vertexShader.replace('#include <begin_vertex>', `
@@ -21,6 +21,8 @@ function foliage(factor=1) {
       vec2 a = p.xz-uAnt.xz, b = p.xz-uTouch.xz;
       vec2 push = a*(1.-smoothstep(.0,uAnt.w+.28,length(a)))*1.25
                 + b*(1.-smoothstep(.0,1.3,length(b)))*uTouch.w;
+      float under = (1.-smoothstep(uFrog.w*.62,uFrog.w*1.15,length(p.xz-uFrog.xz)))*step(-9.,uFrog.y); // 개구리 몸에 눌린 이끼
+      transformed.y -= under*max(0.,p.y-uFrog.y-.05*tip)/length(instanceMatrix[1].xyz);
       push += vec2(.047,.019)*uWind*sin(dot(p.xz,vec2(1.6,.84))+uTime*2.);
       transformed.xz += (push * mat2(instanceMatrix[0].xz,instanceMatrix[2].xz))
                        * tip*tip / dot(instanceMatrix[0].xz,instanceMatrix[0].xz);

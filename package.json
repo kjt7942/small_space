@@ -6,7 +6,7 @@
   "scripts": {
     "dev": "vite --port 5210",
     "build": "vite build --base=./",
-    "test": "node src/ground.test.js && node src/walk.test.js && node src/fish.test.js"
+    "test": "node src/ground.test.js && node src/walk.test.js && node src/fish.test.js && node src/frog.test.js"
   },
   "dependencies": { "three": "^0.188.0" },
   "devDependencies": { "vite": "^8.4.5" }

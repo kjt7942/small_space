@@ -1,5 +1,5 @@
 ﻿import * as T from 'three';
-import { frog } from './boong/frog.js';
+import { treeFrog, hopper } from './frog.js';
 import { snail as gardenSnail } from './boong/snail.js';
 import { dragonflies } from './boong/dragonfly.js';
 import { beeBody, beeWings } from './boong/bees.js';
@@ -124,20 +124,12 @@ function snail(root) {
   }};
 }
 
-function treeFrog(root) {
-  const model=frog(false);
-  root.add(model); ground(root,-9.15,5.5); root.quaternion.identity(); root.position.y-=.09;
-  model.scale.setScalar(2.05); model.rotation.y=1.8;
-  const [,sac,...eyes]=model.children;
-  sac.material.transparent=false; sac.material.opacity=1;
-  let blink=0;
-  return {poke(){blink=.24},update(dt,t){
-    model.userData.tick(t,.3);
-    if(U.uWet.value<=.6)sac.scale.setScalar(.055);
-    if(blink>0) {
-      blink=Math.max(0,blink-dt);
-      for(const eye of eyes)eye.scale.y=1-.92*sin(PI*blink/.24);
-    }
+async function frogOn(root,ctx,loading) {
+  const model=await loading, me=hopper(); root.add(model.g);
+  return {me,poke(){model.blink(); me.go(true);},update(dt,t){
+    me.avoid=ctx.ant?.pos; me.step(Math.min(dt,.05));
+    root.position.set(me.x,me.y-.02,me.z); model.draw(me,dt,t,U.uWet.value>.6); U.uFrog.value.set(me.x,me.y,me.z,1);
+    if(me.landed)ctx.audio?.rustle(root.position,.2+.08*me.landed); // 이끼에 내려앉는 소리
   }};
 }
 
@@ -203,8 +195,8 @@ function visitors(scene,list,flowers) {
 }
 
 export async function create(ctx) {
-  const list=[], updates=[];
-  for(const [name,r,make] of [['공벌레',.35,pill],['칠성무당벌레',.38,lady],['달팽이',2.1,snail],["청개구리",1.15,treeFrog]]) {
+  const list=[], updates=[], frogLoading=treeFrog(); let frog; // 청개구리는 받아 오는 동안 나머지를 먼저 짓는다
+  for(const [name,r,make] of [['공벌레',.35,pill],['칠성무당벌레',.38,lady],['달팽이',2.1,snail],["청개구리",.85,async root=>frog=await frogOn(root,ctx,frogLoading)]]) {
     const group=new T.Group(); ctx.scene.add(group);
     const {poke,update}=await make(group,ctx.scene);
     list.push({name,get pos(){return group.position},get r(){return group.visible?r:0},poke});
@@ -240,6 +232,6 @@ export async function create(ctx) {
   const fish=brookFish(ctx.scene,ripple);
   updates.push((dt,t)=>fish.update(dt,t));
   const flowers=daisies(ctx.scene); let flight;
-  const api={fish:fish.school,get list(){return list.filter(o=>o.r>0)},season:ctx.season,update(dt,t){dt=Math.max(0,dt); for(const fn of updates)fn(dt,t); if(api.season!=='winter')flight??=visitors(ctx.scene,list,flowers); flight?.(dt,t,api.season)}};
+  const api={fish:fish.school,frog:frog.me,get list(){return list.filter(o=>o.r>0)},season:ctx.season,update(dt,t){dt=Math.max(0,dt); for(const fn of updates)fn(dt,t); if(api.season!=='winter')flight??=visitors(ctx.scene,list,flowers); flight?.(dt,t,api.season)}};
   return api;
 }

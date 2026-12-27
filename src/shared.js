@@ -7,6 +7,7 @@ export const U = {
   uTint: { value: new THREE.Vector3(1, 1, 1) },         // 계절마다 이끼와 풀에 곱하는 빛깔
   uSnow: { value: 0 },                                 // 0..1 서리와 눈
   uAnt: { value: new THREE.Vector4(0, 0, 0, 0.55) },   // xyz 개미, w 풀을 밀어내는 반지름
+  uFrog: { value: new THREE.Vector4(0, -99, 0, 1) },   // xyz 청개구리 발밑, w 이끼가 눌리는 반지름
   uTouch: { value: new THREE.Vector4(0, 0, 0, 0) },    // xyz 손끝이 스친 자리, w 세기 0..1
   uSunDir: { value: new THREE.Vector3(-0.5, 0.6, -0.6).normalize() }, // 땅에서 해 쪽으로
   uSunColor: { value: new THREE.Color(1, 0.9, 0.7) },  // 세기를 곱한 값
