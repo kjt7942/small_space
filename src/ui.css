@@ -69,7 +69,8 @@ canvas {
   justify-content: center;
   text-align: center;
   padding: max(2rem, env(safe-area-inset-top)) max(1.5rem, env(safe-area-inset-right)) max(2.4rem, env(safe-area-inset-bottom)) max(1.5rem, env(safe-area-inset-left));
-  background: radial-gradient(ellipse at 50% 48%, rgba(8, 12, 7, 0.22) 0%, rgba(8, 12, 7, 0.56) 100%);
+  background: radial-gradient(ellipse at 50% 50%, rgba(8, 12, 7, 0.68) 0%, rgba(8, 12, 7, 0.5) 45%, rgba(8, 12, 7, 0.42) 100%); /* 또렷한 정원 위에서도 글자가 읽히게 */
+  backdrop-filter: blur(3px);
   opacity: 0;
   visibility: hidden;
   pointer-events: none;
