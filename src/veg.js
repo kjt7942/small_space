@@ -35,7 +35,7 @@ function foliage(factor=1) {
       #include <color_fragment>
       float top = smoothstep(.55,1.,tip);
       diffuseColor.rgb *= (1.-.29*uWet);
-      diffuseColor.rgb = mix(diffuseColor.rgb,vec3(.68,.72,.74),top*top*uSnow);
+      diffuseColor.rgb = mix(diffuseColor.rgb,vec3(.62,.67,.70),top*top*top*uSnow);
     `).replace('#include <roughnessmap_fragment>', `
       #include <roughnessmap_fragment>
       roughnessFactor -= .54*uWet*top;

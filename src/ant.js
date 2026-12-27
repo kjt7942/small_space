@@ -54,22 +54,38 @@ function skin(model) {
   visit(model);
   const mat = new T.MeshStandardMaterial({vertexColors:true,roughness:1});
   mat.onBeforeCompile = shader => {
-    shader.uniforms.uWet = U.uWet;
+    Object.assign(shader.uniforms,{uWet:U.uWet,uSunDir:U.uSunDir,uSunColor:U.uSunColor});
     shader.vertexShader = 'attribute float finish; varying float gloss; varying vec3 shellP;\n'+shader.vertexShader.replace('#include <begin_vertex>',
       '#include <begin_vertex>\n gloss=finish; shellP=position;');
-    shader.fragmentShader = 'uniform float uWet; varying float gloss; varying vec3 shellP;\n'+shader.fragmentShader
+    shader.fragmentShader = 'uniform float uWet; uniform vec3 uSunDir,uSunColor; varying float gloss; varying vec3 shellP;\n'+shader.fragmentShader
       .replace('#include <roughnessmap_fragment>',`
-        float roughnessFactor=gloss*(1.-.23*uWet);
-        vec3 p=shellP*vec3(930.,930.,690.);
+        float silk=step(.49,gloss)*step(.1,diffuseColor.r);
+        float abdomen=smoothstep(.115,.14,shellP.z);
+        float head=1.-smoothstep(-.21,-.17,shellP.z);
+        float seam=abs(fract((shellP.z-.116)/.095+.5)-.5);
+        float band=abdomen*(1.-smoothstep(.01,.064,seam));
+        float roughnessFactor=gloss*(1.-.17*uWet)+.09*band;
+        vec3 p=shellP*vec3(840.,840.,620.);
         vec3 grain=sin(p.yzx+sin(p.zxy*1.73))*cos(p.xyz*1.23);
         float fine=1.-smoothstep(1.,6.,length(fwidth(p)));
-        roughnessFactor+=.055*grain.x*fine;
+        float reticle=sin(p.x+.6*sin(p.y))*sin(p.y+p.z*.68)+.6*cos(p.z-p.x*.54);
+        float thread=cos(atan(shellP.x,shellP.y-.2)*163.+sin(shellP.z*104.));
+        float weave=abdomen*(1.-smoothstep(.0,.24,seam))*(.5+.5*thread);
+        roughnessFactor=clamp(roughnessFactor+fine*(.065*grain.x+.06*head*reticle+.055*weave),.08,.8);
+        diffuseColor.rgb*=vec3(1.05,.89,.73)*(1.-.54*band);
+        diffuseColor.rgb+=vec3(.024,.017,.009)*weave*fine;
       `)
       .replace('#include <normal_fragment_maps>',`
         #include <normal_fragment_maps>
-        normal=normalize(normal+grain*fine*.14);
+        normal=normalize(normal+grain*fine*(.11+.065*head)+vec3(reticle*.048*head*fine,0.,0.));
+      `)
+      .replace('#include <opaque_fragment>',`
         float rim=pow(max(0.,1.-abs(dot(normal,normalize(vViewPosition)))),3.);
-        diffuseColor.rgb+=rim*vec3(.015,.017,.021);
+        vec3 lightDir=mat3(viewMatrix)*uSunDir;
+        float sunward=smoothstep(-.15,.8,dot(normal,lightDir));
+        outgoingLight*=vec3(1.,.89,.73);
+        outgoingLight+=uSunColor*vec3(.06,.045,.027)*sunward*(rim*(.48+.52*abdomen)+silk*.45);
+        #include <opaque_fragment>
       `);
   };
   const mesh = new T.SkinnedMesh(mergeGeometries(chunks),mat);

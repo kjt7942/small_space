@@ -20,11 +20,11 @@ function openings(id) {
     if(wd<0.) discard;
     if(wd<.016) diffuseColor.rgb=vec3(.03);`;
   const [front,rake,crown,width,sill]=styles[id], porter=id==='porter';
-  const rear=porter?-.334:.353, lift=porter?.075:0, half=(crown-(porter?.19:.139)-sill)/2;
+  const rear=porter?-.334:.353, lift=porter ? .075 : 0, half=(crown-(porter ? .19 : .139)-sill)/2;
   return `
     float rise=clamp((p.y-${sill})/${crown-sill},0.,1.);
     float a=mix(${front+.125},${front+rake+.145},rise), b=${rear}, h=p.y-${sill+half};
-    float wind=rr(vec2(p.x,h),vec2(${width-(porter?.19:.15)}-rise*.067,${half}),.077);
+    float wind=rr(vec2(p.x,h),vec2(${width-(porter ? .19 : .15)}-rise*.067,${half}),.077);
     float back=rr(vec2(p.x,h+.018),vec2(${width-.225},${half-.035}),.065);
     float side=rr(vec2(p.z-(a+b)*.5,h+(${.005-lift})),vec2((b-a)*.5,${half-.016-lift}),.065);
     float edge=mix(${width-.104},${width-.153},rise);
@@ -57,7 +57,9 @@ export async function createToy(scene,moss) {
   const day=Math.floor((Date.now()/36e5+9)/24), pick=params.get('car');
   const id=ids.includes(pick)?pick:ids[day%ids.length];
   const car=(await new GLTFLoader().loadAsync(`mdl/cars/${id}.glb`)).scene;
-  const toy=new THREE.Group(), box=new THREE.Box3().setFromObject(car,true);
+  // 원본 게임의 별도 짐 오브젝트는 차량 밑 원점에 겹쳐 있으므로 표시하지 않는다.
+  for(const cargo of car.children.slice(1))cargo.visible=false;
+  const toy=new THREE.Group(), box=new THREE.Box3().setFromObject(car.children[0],true);
   const size=box.getSize(new THREE.Vector3()), k=5/Math.max(size.x,size.z);
   car.scale.setScalar(k);
   car.position.copy(box.getCenter(new THREE.Vector3())).multiplyScalar(-k);
@@ -73,7 +75,7 @@ export async function createToy(scene,moss) {
     wheel.position.y+=(height(p.x,p.z)-.018-bottom)/(k*wheel.parent.scale.y);
   }
   const aged=new Set(), lamps=[];
-  car.traverse(o=>{
+  car.children[0].traverse(o=>{
     if(!o.isMesh)return;
     const m=o.material, p=o.geometry.attributes.position, bounds=o.geometry.boundingBox;
     o.receiveShadow=true; o.castShadow=!m.transparent;

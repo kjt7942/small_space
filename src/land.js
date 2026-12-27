@@ -19,7 +19,7 @@ function stone(p, { moss, grow = 0, low = 0, tint = 0xffffff, normal = 1, rough 
       .replace('#include <map_fragment>', `#include <map_fragment>
         vec3 pm=texture2D(tM,vMapUv).rgb; gR=pm.g; diffuseColor.rgb*=mix(.45,1.,pm.r); gMoss=0.;
         ${moss ? `float up=smoothstep(.35,.9,vWN.y+pm.b*.35-.12)*${grow.toFixed(2)}+${low.toFixed(2)}*(1.-smoothstep(.0,2.6,vW.y+pm.b*2.)); gMoss=clamp(up,0.,1.); vec3 mo=texture2D(tMoss,vW.xz*.42+vW.y*.2).rgb; diffuseColor.rgb=mix(diffuseColor.rgb,mo*vec3(.72,.86,.5),gMoss*.85);` : ''}
-        diffuseColor.rgb*=mix(1.,.55,uWet*(1.-gMoss*.5)); float fr=uSnow*smoothstep(.45,.95,vWN.y+pm.b*.3); diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.62,.67,.72),fr*.55);`)
+        diffuseColor.rgb*=mix(1.,.55,uWet*(1.-gMoss*.5)); float fr=uSnow*smoothstep(.45,.95,vWN.y+pm.b*.3); diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.62,.67,.72),fr*.4);`)
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor=mix(clamp(gR*roughness,.05,1.),.95,gMoss); roughnessFactor=mix(roughnessFactor,.22+.3*gR,uWet*.75*(1.-gMoss));');
   };
   return m;
@@ -36,18 +36,18 @@ export async function createLand(scene, low) {
   const g = new THREE.MeshStandardMaterial({ map: soil.map, normalMap: soil.normalMap, roughness: 1 });
   g.onBeforeCompile = s => {
     Object.assign(s.uniforms, { sM: { value: soil.m }, lC: { value: litter.map }, lN: { value: litter.normalMap }, lM: { value: litter.m }, mC: { value: moss.map }, uWet: U.uWet, uSnow: U.uSnow, uTime: U.uTime });
-    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec4 mask; varying vec4 vK; varying vec3 vW;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvK=mask; vW=position;').replace('#include <uv_vertex>', '#include <uv_vertex>\nvMapUv=vNormalMapUv=position.xz*.155;');
+    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec4 mask; varying vec4 vK; varying vec3 vW;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvK=mask; vW=position;').replace('#include <uv_vertex>', '#include <uv_vertex>\nvMapUv=vNormalMapUv=position.xz*.21;');
     s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>
       varying vec4 vK; varying vec3 vW; uniform sampler2D sM,lC,lN,lM,mC; uniform float uWet,uSnow,uTime; float gR,gPud,gL;
       float h2(vec2 p){ return fract(sin(dot(p,vec2(12.9898,78.233)))*43758.5453); }`)
       .replace('#include <map_fragment>', `vec2 u=vMapUv, l=vW.zx*.21+.3; vec3 a=texture2D(map,u).rgb, a2=texture2D(map,u.yx*2.7+.4).rgb, b=texture2D(lC,l).rgb; vec3 am=texture2D(sM,u).rgb, bm=texture2D(lM,l).rgb;
         gL=smoothstep(.35,.65,(1.-vK.x)*1.15+(bm.b-am.b)*.7-.05); vec3 c=mix(a*(.55+.9*a2),b,gL); vec3 pm=mix(am,bm,gL); gR=pm.g;
         c=mix(c,texture2D(mC,vW.xz*.3).rgb*vec3(.42,.5,.26),vK.z*.8); // 이끼 밑은 어두운 풀빛
-        c*=vec3(1.05,.96,.84)*mix(.5,1.,pm.r)*mix(1.,.42,vK.z)*vK.w; float shore=smoothstep(-.02,-.42,vW.y+(pm.b-.5)*.2)*vK.y; float wet=max(uWet,shore);
+        c*=vec3(.95,.87,.76)*mix(.5,1.,pm.r)*mix(1.,.42,vK.z)*vK.w; float shore=smoothstep(-.02,-.42,vW.y+(pm.b-.5)*.2)*vK.y; float wet=max(uWet,shore);
         gPud=smoothstep(.62,.95,uWet)*smoothstep(.55,.32,pm.b+(vW.y+.05)*1.4)*vK.x; // 비가 오면 길의 낮은 곳에 물이 고인다
         c*=mix(1.05,.42,wet); c=mix(c,c*.5,gPud); c=mix(c,vec3(.55,.6,.66),uSnow*.4*smoothstep(.45,.75,pm.b+.15*h2(floor(vW.xz*60.)))*(1.-shore)); diffuseColor.rgb*=c;`)
-      .replace('#include <roughnessmap_fragment>', 'float roughnessFactor=mix(clamp(gR*1.1,.3,1.),.16+.42*gR,max(uWet*.8,vK.y*smoothstep(0.,-.4,vW.y))); roughnessFactor=mix(roughnessFactor,.03,gPud);')
-      .replace('#include <normal_fragment_maps>', `vec3 mapN=mix(texture2D(normalMap,vNormalMapUv).xyz,texture2D(lN,vW.zx*.21+.3).xyz,gL)*2.-1.; mapN.xy*=1.35*(1.-gPud);
+      .replace('#include <roughnessmap_fragment>', 'float roughnessFactor=mix(clamp(gR*1.1,.45,1.),.16+.42*gR,max(uWet*.8,vK.y*smoothstep(0.,-.4,vW.y))); roughnessFactor=mix(roughnessFactor,.03,gPud);')
+      .replace('#include <normal_fragment_maps>', `vec3 mapN=mix(texture2D(normalMap,vNormalMapUv).xyz,texture2D(lN,vW.zx*.21+.3).xyz,gL)*2.-1.; mapN.xy*=1.6*(1.-gPud);
         #ifdef USE_TANGENT
         #endif
         normal=normalize(tbn*mapN);`);
@@ -78,7 +78,7 @@ export async function createLand(scene, low) {
 
   // 누군가 잃어버린 빨간 단추
   const holes = new THREE.Shape(); holes.absarc(0, 0, 0.78, 0, Math.PI * 2); for (const [x, y] of [[.17, .17], [-.17, .17], [.17, -.17], [-.17, -.17]]) { const h = new THREE.Path(); h.absarc(x, y, 0.085, 0, Math.PI * 2, true); holes.holes.push(h); }
-  const face = new THREE.ExtrudeGeometry(holes, { depth: 0.09, bevelSize: 0.04, bevelThickness: 0.04, bevelSegments: 5, curveSegments: 48 }), rim = new THREE.TorusGeometry(0.74, 0.115, 18, 80).translate(0, 0, 0.1), red = new THREE.MeshPhysicalMaterial({ color: 0x7a1009, roughness: 0.38, clearcoat: 0.45, clearcoatRoughness: 0.3, normalMap: plaster.normalMap, normalScale: new THREE.Vector2(0.12, 0.12) });
+  const face = new THREE.ExtrudeGeometry(holes, { depth: 0.09, bevelSize: 0.04, bevelThickness: 0.04, bevelSegments: 5, curveSegments: 48 }), rim = new THREE.TorusGeometry(0.74, 0.115, 18, 80).translate(0, 0, 0.1), red = new THREE.MeshPhysicalMaterial({ color: 0x5a1a14, roughness: 0.6, clearcoat: 0.16, clearcoatRoughness: 0.55, normalMap: plaster.normalMap, normalScale: new THREE.Vector2(0.28, 0.28) });
   const button = new THREE.Group(); for (const q of [face, rim]) { const m = new THREE.Mesh(q, red); m.castShadow = m.receiveShadow = true; button.add(m); } button.position.set(G.BUTTON.x, G.height(G.BUTTON.x, G.BUTTON.z) + 0.2, G.BUTTON.z); button.rotation.set(-1.26, 0.2, 0.5); scene.add(button);
   const { createToy } = await import('./toy.js');
   const toy = await createToy(scene, moss);

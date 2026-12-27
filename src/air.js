@@ -15,7 +15,7 @@ export function createAir(scene) {
   const fly = points(26, 33, '.36', '(pow(max(1.-r,0.),2.5)*.5+smoothstep(.24,.08,r)*4.)', 'float t=uTime*.16; w=vec3(-13.,.9,-10.)+vec3(26.,3.2,18.)*s+vec3(sin(t*(1.+s.y)+s.x*30.)*2.2,sin(t*1.7+s.z*20.)*.6,cos(t*(1.2+s.x)+s.y*30.)*2.); a=pow(.5+.5*sin(uTime*(.9+s.z*.6)+s.x*60.),3.);');
   scene.add(dust, snow, fly);
   // 비: delivery_boong의 빗줄기와 물보라
-  const r = G.rng(8), before = scene.children.length; streaks(scene, U.uTime, LOW ? 700 : 1700, r, 0.03); const lines = scene.children[before], glow = { value: 1 }, spots = [];
+  const r = G.rng(8), before = scene.children.length; streaks(scene, U.uTime, LOW ? 700 : 1700, r, 0.09); const lines = scene.children[before], glow = { value: 1 }, spots = [];
   for (let i = 0; i < (LOW ? 160 : 520); i++) { const x = (r() - 0.5) * 30, z = r() * 25 - 13, h = G.height(x, z); spots.push([x, Math.max(h, G.WATER_Y) + 0.02 + G.mossMask(x, z) * 0.55, z, h < G.WATER_Y ? 1 : 0]); }
   const splash = crowns([], U.uTime, !LOW), crown = splash.make(spots); scene.add(crown);
   for (const m of [lines.material, splash.mat]) { m.uniforms.glow = glow; m.fragmentShader = 'uniform float glow;\n' + m.fragmentShader.replace(/gl_FragColor=vec4\((mix\(.*\)|c), ?(.*)\);/s, 'gl_FragColor=vec4(($1)*glow,$2);'); }
@@ -24,6 +24,6 @@ export function createAir(scene) {
     const night = sky.state.night, c = U.uSunColor.value; dust.material.uniforms.col.value.copy(c).multiplyScalar(0.22).add(new THREE.Color(1, .6, .3).multiplyScalar(0.25 * sky.state.lamp)); dust.material.uniforms.k.value = 1 - rain; dust.visible = rain < 0.95;
     snow.visible = snowing > 0.01; snow.material.uniforms.k.value = snowing; snow.material.uniforms.col.value.setRGB(.5, .55, .62).multiplyScalar(0.12 + scene.environmentIntensity * 1.6);
     const f = night * (1 - rain) * (season === 'winter' ? 0 : 1); fly.visible = f > 0.01; fly.material.uniforms.k.value = f; fly.material.uniforms.col.value.setRGB(1.5, 1.9, .35);
-    lines.visible = crown.visible = rain > 0.02; glow.value = (0.08 + scene.environmentIntensity * 1.5) * rain;
+    lines.visible = crown.visible = rain > 0.02; glow.value = (0.08 + scene.environmentIntensity * 1.5) * rain * 0.55;
   } };
 }

@@ -7,7 +7,7 @@ import { rng, LAMP } from './ground.js';
 const C = (r, g, b) => new THREE.Color(r, g, b);
 // 시각, 방위(도: 0 = 담 쪽 정면, 음수 = 왼쪽), 높이(도), 빛, 환경빛, 하늘빛, 먼 공기, 빛줄기, 노출, 가로등
 const DAY = [
-  [0, -28, 48, C(.42, .62, 1.0), .05, C(.035, .06, .13), C(.006, .010, .022), .05, 1.25, 1],
+  [0, -28, 48, C(.42, .62, 1.0), .08, C(.05, .09, .18), C(.006, .010, .022), .05, 1.25, 1],
   [5.2, -40, 34, C(.24, .32, .50), .05, C(.06, .09, .17), C(.014, .022, .04), .08, 1.2, 1],
   [6.6, -58, 17, C(3.6, 2.3, 1.45), .22, C(.16, .19, .27), C(.12, .115, .11), .30, 1.05, .15],
   [8.5, -48, 32, C(11.5, 8.9, 5.8), .30, C(.12, .17, .20), C(.12, .14, .10), .26, .98, 0],
@@ -15,8 +15,8 @@ const DAY = [
   [15.5, 30, 38, C(11.5, 8.8, 5.6), .30, C(.12, .15, .17), C(.18, .17, .11), .20, .96, 0],
   [17.4, 52, 16, C(8.6, 4.9, 2.3), .24, C(.13, .12, .18), C(.10, .065, .045), .15, 1.05, .25],
   [18.7, 40, 24, C(.55, .50, .66), .08, C(.09, .10, .19), C(.03, .03, .05), .10, 1.2, 1],
-  [20.5, -28, 48, C(.42, .62, 1.0), .05, C(.035, .06, .13), C(.006, .010, .022), .05, 1.25, 1],
-  [24, -28, 48, C(.42, .62, 1.0), .05, C(.035, .06, .13), C(.006, .010, .022), .05, 1.25, 1],
+  [20.5, -28, 48, C(.42, .62, 1.0), .08, C(.05, .09, .18), C(.006, .010, .022), .05, 1.25, 1],
+  [24, -28, 48, C(.42, .62, 1.0), .08, C(.05, .09, .18), C(.006, .010, .022), .05, 1.25, 1],
 ];
 function leaves() { // 나뭇잎 틈의 빛은 해 모양의 둥근 얼룩이 겹친 것이다
   const c = document.createElement('canvas'), n = c.width = c.height = 1024, g = c.getContext('2d'), r = rng(77); g.fillStyle = '#1c1c1c'; g.fillRect(0, 0, n, n); g.globalCompositeOperation = 'lighter';
@@ -31,7 +31,7 @@ export function createSky({ scene, renderer }, post) {
   const sun = new THREE.SpotLight(0xffffff, 1, 0, 0.40, 0.12, 0); sun.castShadow = true; sun.shadow.mapSize.set(4096, 4096); sun.shadow.camera.near = 25; sun.shadow.camera.far = 100; sun.shadow.normalBias = 0.02; sun.shadow.bias = -0.0002; sun.shadow.radius = 2.2;
   sun.target.position.set(0, 0, -1); scene.add(sun, sun.target);
   const sky = new THREE.HemisphereLight(0xffffff, 0x1a1408, 1); scene.add(sky);
-  const lamp = new THREE.SpotLight(0xffbf86, 0, 0, 0.62, 0.9, 0); lamp.position.set(LAMP.x - 1.2, 26, LAMP.z + 1.5); lamp.target.position.set(LAMP.x - 7, 0, LAMP.z + 7.5); lamp.castShadow = true; lamp.shadow.mapSize.set(2048, 2048); lamp.shadow.camera.near = 8; lamp.shadow.camera.far = 60; lamp.shadow.radius = 4; lamp.shadow.normalBias = 0.03; scene.add(lamp, lamp.target);
+  const lamp = new THREE.SpotLight(0xffc896, 0, 0, 0.5, 0.85, 0); lamp.position.set(LAMP.x - 1.2, 26, LAMP.z + 1.5); lamp.target.position.set(LAMP.x - 7, 0, LAMP.z + 7.5); lamp.castShadow = true; lamp.shadow.mapSize.set(2048, 2048); lamp.shadow.camera.near = 8; lamp.shadow.camera.far = 60; lamp.shadow.radius = 4; lamp.shadow.normalBias = 0.03; scene.add(lamp, lamp.target);
   const gobo = new THREE.WebGLRenderTarget(512, 512, { type: THREE.HalfFloatType, depthBuffer: false }), sway = new THREE.ShaderMaterial({ depthTest: false, uniforms: { t: { value: leaves() }, time: U.uTime, wind: U.uWind, open: { value: 0 } }, vertexShader: 'varying vec2 vUv; void main(){ vUv=uv; gl_Position=vec4(position.xy,0.,1.); }',
     fragmentShader: `varying vec2 vUv; uniform sampler2D t; uniform float time,wind,open; void main(){ vec2 a=vec2(sin(time*.31)+.5*sin(time*.83),cos(time*.27)+.4*sin(time*.71))*.006*(.4+wind), b=vec2(cos(time*.43+1.),sin(time*.37+2.))*.009*(.4+wind);
       float k=texture2D(t,vUv*1.15+a).r*texture2D(t,vUv.yx*.8+b+.37).r*2.6; k=smoothstep(.16,.62,k); k=mix(k,.6,open); gl_FragColor=vec4(vec3(.03+.97*k),1.); }` });
@@ -43,8 +43,8 @@ export function createSky({ scene, renderer }, post) {
     sun.position.copy(sun.target.position).addScaledVector(d, 58); col.lerpColors(a[3], b[3], k).multiplyScalar(dim); sun.color.copy(col); U.uSunDir.value.copy(d); U.uSunColor.value.copy(col);
     scene.environmentIntensity = m(4) * (1 - 0.15 * rain); sky.color.lerpColors(a[5], b[5], k).multiplyScalar(6); sky.intensity = 1; sky.groundColor.setRGB(.05, .04, .02).multiplyScalar(m(4) * 2);
     h1.lerpColors(a[6], b[6], k); post.S.haze.value.copy(h1); post.S.hazeK.value = 0.0035 + 0.012 * rain; scene.background.copy(h1).multiplyScalar(1.6);
-    s.lamp = m(9); lamp.intensity = 3.1 * s.lamp; lamp.castShadow = lamp.visible = s.lamp > 0.02; s.night = 1 - THREE.MathUtils.smoothstep(m(4), 0.05, 0.2);
-    post.S.beam.value.copy(col).multiplyScalar(m(7) * 0.0055 * (1 - rain * 0.7)); renderer.toneMappingExposure = m(8); sway.uniforms.open.value = rain * 0.7;
+    s.lamp = m(9); lamp.intensity = 2.4 * s.lamp; lamp.castShadow = lamp.visible = s.lamp > 0.02; s.night = 1 - THREE.MathUtils.smoothstep(m(4), 0.05, 0.2);
+    post.S.beam.value.copy(col).multiplyScalar(m(7) * 0.0038 * (1 - rain * 0.7)); renderer.toneMappingExposure = m(8); sway.uniforms.open.value = rain * 0.7;
     renderer.setRenderTarget(gobo); quad.render(renderer); renderer.setRenderTarget(null);
   }
   return { update, sun, lamp, state: s, gobo };

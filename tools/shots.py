@@ -14,6 +14,7 @@ with sync_playwright() as p:
     g.goto(f'http://localhost:{o.get("port", "5212")}/?go&dpr=1&cam=0,2,22,26,0&time=12.5&{a[1]}')
     try: g.wait_for_function('window.__garden?.ready')
     except Exception as e: print('안 열림', str(e)[:200]); b.close(); sys.exit(1)
+    g.wait_for_function("!document.getElementById('wait')")
     print('열림', round(time.time() - t0, 1), '초', flush=True)
     for s in a[2:]:
         n, hour, cam, *r = s.split(':'); g.evaluate("([h,c,r])=>window.__garden.set(h,c,r)", [float(hour), list(map(float, cam.split(','))), 1 if r else 0]); g.wait_for_timeout(700)

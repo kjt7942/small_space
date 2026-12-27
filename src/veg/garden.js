@@ -80,7 +80,7 @@ export function garden(scene,tufts,caps,leaves,sticks,winter) {
     model.g.applyMatrix4(matrix(site));
     if(site.length===5) model.g.rotateX(.29);
     model.g.traverse(m=>{
-      if (m.isMesh) m.material.roughness=Math.max(.68,m.material.roughness);
+      if (m.isMesh) { m.material.roughness=Math.max(.68,m.material.roughness); m.material.clearcoat=Math.min(.25,m.material.clearcoat??0); }
     });
     scene.add(model.g);
   }

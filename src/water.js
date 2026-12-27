@@ -18,12 +18,12 @@ export function createWater({ scene, camera }, post, env, sky) {
       float H(vec2 p){ float a=0.; vec2 f=vF; float t1=fract(uTime*.22),t2=fract(t1+.5); // 물살을 따라 흐르다 부드럽게 갈아탄다
         a+=(vn(p*3.1-f*t1*3.2)*.6+vn(p*7.3-f*t1*7.)*.22)*(1.-abs(t1*2.-1.)); a+=(vn(p*3.1-f*t2*3.2+7.)*.6+vn(p*7.3-f*t2*7.+3.)*.22)*(1.-abs(t2*2.-1.)); a*=length(f)*.055+.006;
         for(int i=0;i<${RIP};i++){ float t=uTime-rip[i].z; if(t<3.5){ float r=distance(p,rip[i].xy), w=r-t*1.15; a+=sin(w*17.)*exp(-w*w*14.)*exp(-t*1.4)*rip[i].w*.035; } }
-        if(uRain>.02) for(int k=0;k<2;k++){ vec2 q=p*1.7+float(k)*3.7, c=floor(q); float s=h1(c+float(k)*9.), t=fract(uTime*(.8+s*.5)+s*7.); vec2 o=vec2(h1(c+floor(uTime*(.8+s*.5)+s*7.)),h1(c+5.3+floor(uTime*(.8+s*.5)+s*7.)))*.5+.25; float w=distance(fract(q),o)-t*.42; a+=sin(w*42.)*exp(-w*w*380.)*(1.-t)*.014*uRain; }
+        if(uRain>.02) for(int k=0;k<2;k++){ vec2 q=p*1.7+float(k)*3.7, c=floor(q); float s=h1(c+float(k)*9.), t=fract(uTime*(.8+s*.5)+s*7.); vec2 o=vec2(h1(c+floor(uTime*(.8+s*.5)+s*7.)),h1(c+5.3+floor(uTime*(.8+s*.5)+s*7.)))*.5+.25; float w=distance(fract(q),o)-t*.42; a+=sin(w*28.)*exp(-w*w*170.)*(1.-t)*.009*uRain; }
         return a; }
       void main(){ if(vD<=0.) discard; vec2 p=vW.xz; float e=.02, h=H(p); vec3 n=normalize(vec3(h-H(p+vec2(e,0.)),e,h-H(p+vec2(0.,e)))); vec3 v=normalize(vW-cameraPosition);
         float f=.05+.95*pow(1.-max(dot(-v,n),0.),4.); vec3 r=reflect(v,n); r.y=abs(r.y); vec2 s=gl_FragCoord.xy/res;
-        vec3 under=texture2D(tBack,s+n.xz*vec2(.05,-.05)*min(vD*2.,1.)).rgb; under*=exp(-vD*vec3(2.6,1.5,2.0)); under+=vec3(.02,.04,.028)*envK*vD;
-        vec3 c=mix(under,env(r)*.9,f); c+=uSunColor*pow(max(dot(r,uSunDir),0.),900.)*9.+uSunColor*pow(max(dot(r,uSunDir),0.),60.)*.06;
+        vec3 under=texture2D(tBack,s+n.xz*vec2(.026,-.026)*min(vD*2.,1.)).rgb; under*=exp(-vD*vec3(2.6,1.5,2.0)); under+=vec3(.02,.04,.028)*envK*vD;
+        vec3 c=mix(under,env(r)*.62,f); c+=uSunColor*pow(max(dot(r,uSunDir),0.),900.)*9.*(1.-uRain*.85)+uSunColor*pow(max(dot(r,uSunDir),0.),60.)*.06;
         gl_FragColor=vec4(c,smoothstep(0.,.07,vD)); }` });
   // 물길 띠: 가장자리가 땅에 잠기는 넓은 격자
   const nx = 150, nz = 420, pos = [], dep = [], flow = [], idx = [], L = G.lines.brook;
@@ -40,10 +40,10 @@ export function createWater({ scene, camera }, post, env, sky) {
       #endif
       vec4 w=m*vec4(position,1.); vW=w.xyz; vN=normalize(mat3(m)*normal); vR=length(m[0].xyz); gl_Position=projectionMatrix*viewMatrix*w; }`,
     fragmentShader: ENV + `uniform float uCold; varying vec3 vN,vW; varying float vR; void main(){ vec3 n=normalize(vN), v=normalize(vW-cameraPosition); float c=max(dot(-v,n),0.), f=.02+.98*pow(1.-c,5.);
-      vec3 q=normalize(refract(v,n,.75)); vec3 vn=(viewMatrix*vec4(n,0.)).xyz; vec2 s=gl_FragCoord.xy/res, o=vn.xy*vec2(res.y/res.x,1.)*(.05+vR*.22);
-      vec3 inside; inside.r=texture2D(tBack,s-o*.96).r; inside.g=texture2D(tBack,s-o).g; inside.b=texture2D(tBack,s-o*1.05).b; inside=inside*(.7+.45*c)+env(normalize(q+vec3(0.,.35,0.)))*.05;
-      inside*=mix(.16,1.,smoothstep(.05,.62,c))*mix(.55,1.25,smoothstep(.7,-.8,vn.y)); vec3 r=reflect(v,n); vec3 col=mix(inside,env(r)*.8,f*.75);
-      col+=uSunColor*(smoothstep(.9965,.999,dot(r,uSunDir))*1.1+pow(max(dot(refract(v,n,.75),uSunDir),0.),7.)*.34*smoothstep(.15,.7,c)); // 겉의 반짝임과 속에 모인 빛
+      vec3 q=normalize(refract(v,n,.75)); vec3 vn=(viewMatrix*vec4(n,0.)).xyz; vec2 s=gl_FragCoord.xy/res, o=vn.xy*vec2(res.y/res.x,1.)*(.034+vR*.13);
+      vec3 inside; inside.r=texture2D(tBack,s-o*.992).r; inside.g=texture2D(tBack,s-o).g; inside.b=texture2D(tBack,s-o*1.008).b; inside=inside*(.7+.45*c)+env(normalize(q+vec3(0.,.35,0.)))*.05;
+      inside*=mix(.09,.95,smoothstep(.08,.6,c))*mix(.55,1.25,smoothstep(.7,-.8,vn.y)); vec3 r=reflect(v,n); vec3 col=mix(inside,env(r)*.65,f*.65);
+      col+=uSunColor*(smoothstep(.9965,.999,dot(r,uSunDir))*1.1+pow(max(dot(refract(v,n,.75),uSunDir),0.),10.)*.22*smoothstep(.15,.7,c)); // 겉의 반짝임과 속에 모인 빛
       col=mix(col,vec3(.6,.68,.75)*envK*1.4,uCold*.12); gl_FragColor=vec4(col,1.); }` });
   const ball = new THREE.SphereGeometry(1, 28, 20), dew = new THREE.InstancedMesh(new THREE.SphereGeometry(1, 16, 12), dewMat, 700); dew.count = 0; dew.frustumCulled = false; dew.castShadow = false; dew.layers.set(2); scene.add(dew);
   return {

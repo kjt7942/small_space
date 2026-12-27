@@ -15,7 +15,7 @@ export function createPost(renderer, { samples = 4, taps = 56 } = {}) {
     tC: { value: null }, tD: { value: null }, tL: { value: null }, tB: { value: null }, tA: { value: null }, px: { value: new THREE.Vector2() }, tanH: { value: new THREE.Vector2() },
     near: { value: 0 }, far: { value: 0 }, focus: { value: 20 }, aper: { value: 1.6 }, maxR: { value: 0.012 }, asp: { value: 1 },
     tG: { value: null }, toGobo: { value: new THREE.Matrix4() }, toWorldY: { value: new THREE.Vector4() }, beam: { value: new THREE.Color() }, sunV: { value: new THREE.Vector3() },
-    haze: { value: new THREE.Color() }, hazeK: { value: 0 }, time: { value: 0 }, sat: { value: 1.08 }, dark: { value: 0 }, grain: { value: 1 }, warm: { value: new THREE.Color(1, 1, 1) },
+    haze: { value: new THREE.Color() }, hazeK: { value: 0 }, time: { value: 0 }, sat: { value: 1.02 }, dark: { value: 0 }, grain: { value: 1 }, warm: { value: new THREE.Color(1, 1, 1) },
   };
   const mat = (fragmentShader, defines = {}) => new THREE.ShaderMaterial({ uniforms: S, vertexShader: VERT, fragmentShader: HEAD + fragmentShader, defines, depthTest: false, depthWrite: false });
   const main = target({ depthBuffer: true, samples, depthTexture: new THREE.DepthTexture(4, 4, THREE.UnsignedIntType) });
@@ -40,7 +40,7 @@ export function createPost(renderer, { samples = 4, taps = 56 } = {}) {
       for(int y=-2;y<2;y++) for(int x=-2;x<2;x++){ vec2 u=vUv+(vec2(x,y)+.5)*px*2.; float k=exp(-abs(dist(u)-d)*4./(1.+d*.05))+1e-3; s+=texture2D(tL,u).rg*k; w+=k; }
       s/=w; vec3 c=min(texture2D(tC,vUv).rgb,vec3(12.));
       c*=mix(vec3(1.),vec3(.10,.085,.07),s.x); // 틈의 어둠은 흙빛이 돈다
-      c=mix(c,haze,1.-exp(-hazeK*max(0.,d-14.))); c+=beam*s.y;
+      c=mix(c,haze,1.-exp(-hazeK*max(0.,d-18.))); c+=beam*s.y;
       gl_FragColor=vec4(c,1.); }`);
   // 반 크기 색 + 부호 있는 흐림 크기. 밝은 한 점이 튀지 않게 어두운 쪽에 무게를 둔다
   const shrink = mat(`void main(){ vec4 s=vec4(0.); float w=0., m=1e9, big=0.;
@@ -65,7 +65,7 @@ export function createPost(renderer, { samples = 4, taps = 56 } = {}) {
       vec3 lo=min(c,min(min(n,s),min(e,w))),hi=max(c,max(max(n,s),max(e,w))); vec3 k=sqrt(clamp(min(lo,1.-hi)/max(hi,1e-3),0.,1.))*-.13; c=clamp((c+(n+s+e+w)*k)/(1.+4.*k),0.,1.);
       #endif
       c=mix(c,c*c*(3.-2.*c),.18); float g=dot(c,vec3(.3,.59,.11)); c=mix(vec3(g),c,sat);
-      c*=1.-.34*smoothstep(.35,.95,length(q*vec2(1.15,1.)));
+      c*=1.-.24*smoothstep(.35,.95,length(q*vec2(1.15,1.)));
       c+=(ign(gl_FragCoord.xy+fract(time*7.)*61.)-.5)*.018*grain*(1.-g); // 필름 입자
       c=clamp(c,0.,1.)*(1.-dark); gl_FragColor=vec4(c*c,1.);
       #include <colorspace_fragment>
@@ -73,7 +73,7 @@ export function createPost(renderer, { samples = 4, taps = 56 } = {}) {
   const finish = mat(FIN, { SHARP: 1 }); finish.toneMapped = true;
   const copy = mat('void main(){ gl_FragColor=vec4(min(texture2D(tC,vUv).rgb,vec3(6.)),1.); }');
   const add = new THREE.ShaderMaterial({ uniforms: { tC: S.tC, k: { value: 1 } }, vertexShader: VERT, fragmentShader: 'varying vec2 vUv; uniform sampler2D tC; uniform float k; void main(){ gl_FragColor=vec4(min(texture2D(tC,vUv).rgb,vec3(12.))*k,1.); }', blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor, depthTest: false, depthWrite: false });
-  const bloom = new UnrealBloomPass(new THREE.Vector2(4, 4), 0.16, 0.7, 1.1), quad = new FullScreenQuad();
+  const bloom = new UnrealBloomPass(new THREE.Vector2(4, 4), 0.08, 0.42, 1.4), quad = new FullScreenQuad();
   const pass = (m, to) => { quad.material = m; renderer.setRenderTarget(to); quad.render(renderer); };
   let W = 0, H = 0;
   function resize(w, h) {

@@ -31,7 +31,7 @@ if (critters) critters.season = season;
 // ---- 이슬: 잎에 맺힌 것과 개미가 나르는 큰 방울 ----
 const KEY = 'small_space', save = JSON.parse(localStorage.getItem(KEY) || '{"well":0,"full":0}'), FULL = 12, store = () => localStorage.setItem(KEY, JSON.stringify(save));
 const sites = (veg?.dewSites ?? []).slice(0, 700).map(s => ({ ...s, k: 1, fall: 0 })), M = new THREE.Matrix4(), falls = [];
-const setDew = (s, i) => { const r = s.r * s.k; water.dew.setMatrixAt(i, M.makeScale(r, r * 0.93, r).setPosition(s.x, s.y, s.z)); };
+const setDew = (s, i) => { const r = s.r * s.k; water.dew.setMatrixAt(i, M.makeScale(r, r * 0.84, r).setPosition(s.x, s.y, s.z)); };
 sites.forEach(setDew); water.dew.count = sites.length; water.dew.instanceMatrix.needsUpdate = true;
 const pearls = [[1.7, 4.6], [-1.2, 1.6], [3.2, 0.9], [-0.6, 8.6], [6.9, -1.8], [-3.6, 3.0], [2.6, 7.2], [7.4, -6.4], [-9.2, 2.6]].map(([x, z], i) => { const m = water.newDrop(), r = 0.2 + (i * 37 % 10) / 90; m.position.set(x, G.height(x, z) + r * 0.86, z); return { m, x, z, r, k: 1, state: 'rest' }; });
 const wellPos = new V3(G.WELL.x, land.wellY + 0.4, G.WELL.z); let level = save.well / FULL;

@@ -166,7 +166,7 @@ function visitors(scene,list) {
   let startled=0;
   list.push({name:'잠자리',pos:loc,get r(){return air.visible?1:0},poke(){startled=1}});
   const [dragon,membrane]=pond.children;
-  function cutout(mat) { mat.transparent=false; mat.depthWrite=true; mat.alphaTest=.09; }
+  function cutout(mat) { mat.transparent=false; mat.depthWrite=true; mat.alphaTest=.09; mat.color?.multiplyScalar(.55); }
   cutout(membrane.material);
   // 꽃의 같은 재질끼리 합쳐 그린다.
   const stems=[],petals=[],centers=[];
@@ -185,7 +185,7 @@ function visitors(scene,list) {
     let flap;
     if(kind) {
       draw(root,mergeGeometries([oval(0,0,0,.041,.04,.32), ...[-1,1].flatMap(s=>[oval(0,0,-.11,.006,.006,.13).rotateY(s*.42).translate(0,.02,-.25),oval(s*.05,-.044,0,.008,.055,.009)])]),kind.body);
-      const mat=new T.MeshStandardMaterial({map:wingSkin(kind),alphaTest:.42,side:T.DoubleSide,roughness:.75});
+      const mat=new T.MeshStandardMaterial({map:wingSkin(kind),color:0xcfd5ce,alphaTest:.42,side:T.DoubleSide,roughness:.75});
       const pair=[-1,1].map(s=>{
         const m=new T.Mesh(new T.PlaneGeometry(1,1).rotateX(-PI/2).translate(.5,0,0),mat);
         m.scale.x=s; m.castShadow=true; root.add(m); return m;
