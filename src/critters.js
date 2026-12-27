@@ -3,6 +3,8 @@ import { frog } from './boong/frog.js';
 import { snail as gardenSnail } from './boong/snail.js';
 import { dragonflies } from './boong/dragonfly.js';
 import { beeBody, beeWings } from './boong/bees.js';
+import { daisy } from './boong/plants.js';
+import { skin, instanced } from './boong/world.js';
 import { BUTTERFLIES, wingSkin } from './boong/crafts.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { height, normal, smooth, PATH, TRAIL, rng } from './ground.js';
@@ -168,18 +170,12 @@ function visitors(scene,list) {
   const [dragon,membrane]=pond.children;
   function cutout(mat) { mat.transparent=false; mat.depthWrite=true; mat.alphaTest=.09; mat.color?.multiplyScalar(.55); }
   cutout(membrane.material);
-  // 꽃의 같은 재질끼리 합쳐 그린다.
-  const stems=[],petals=[],centers=[];
+  const bloom=skin('plants',.025); bloom.color.setScalar(.86); // 한낮에도 꽃잎 결이 하얗게 날아가지 않게
   const flowers=[[7,2],[9,-1],[8,-5],[11,-6]].map(([x,z],i)=>{
-    const h=1.2+.26*i,y=height(x,z);
-    stems.push(new T.CylinderGeometry(.022,.041,h,6).translate(x,y+h/2,z));
-    for(const s of [-1,1])stems.push(oval(.22,0,0,.26,.025,.105).rotateZ(.55).rotateY(s*1.6+i).translate(x,y+h*(.5+.12*s),z));
-    for(let k=0;k<9;k++)petals.push(oval(0,0,.18,.082,.035,.174).rotateX(-.22).rotateY(k*PI*2/9).translate(x,y+h,z));
-    centers.push(oval(x,y+h+.045,z,.12,.088,.12));
-    return new V(x,y+h+.14,z);
+    const h=1.2+.26*i, at=new V(x,height(x,z),z), {geo,top}=daisy(211+i*37,.38/h);
+    instanced(scene,geo,bloom,[new T.Matrix4().makeScale(h,h,h).setPosition(at)]);
+    return top.multiplyScalar(h).add(at).add(new V(0,.1,0));
   });
-  draw(scene,mergeGeometries(stems),0x405026); draw(scene,mergeGeometries(petals),0xd4ccb5);
-  draw(scene,mergeGeometries(centers),0xb78126);
   const animals=[BUTTERFLIES[0],BUTTERFLIES[3],null].map((kind,i)=>{
     const root=new T.Group(); air.add(root);
     let flap;

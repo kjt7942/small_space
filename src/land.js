@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { U, params, loadTex } from './shared.js';
+import { U, params, LOW, loadTex } from './shared.js';
 import * as G from './ground.js';
 
 export const tex = async (name, srgb, flip) => { const t = await loadTex(`tex/${name}.webp`, flip); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 12; if (srgb) t.colorSpace = THREE.SRGBColorSpace; return t; };
@@ -28,10 +28,11 @@ function shade(geo) { geo.computeVertexNormals(); return geo; }
 const put = (scene, geo, mat, x = 0, y = 0, z = 0) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); m.castShadow = m.receiveShadow = true; scene.add(m); return m; };
 
 const pictures = Promise.all(['soil', 'litter', 'moss', 'rock', 'brick', 'plaster', 'bark'].map(pbr)); // 렌더러와 하늘을 만드는 동안 미리 받아 푼다
+const GRID = { w: 46, d: 40, nx: LOW ? 300 : 640, nz: LOW ? 260 : 560, dz: -0.5 }, relief = new Promise((ok, no) => { const w = new Worker(new URL('./ground.worker.js', import.meta.url), { type: 'module' }); w.onmessage = e => { ok(e.data); w.terminate(); }; w.onerror = no; w.postMessage(GRID); });
 export async function createLand(scene, low) {
   // 땅: 가운데는 촘촘하게
-  const nx = low ? 300 : 640, nz = low ? 260 : 560, geo = new THREE.PlaneGeometry(46, 40, nx, nz).rotateX(-Math.PI / 2), P = geo.attributes.position, mask = new Float32Array(P.count * 4);
-  for (let i = 0; i < P.count; i++) { const x = P.getX(i), z = P.getZ(i) - 0.5; P.setZ(i, z); P.setY(i, G.height(x, z)); const c = G.clearance(x, z); mask.set([G.pathMask(x, z), G.brookMask(x, z), G.mossMask(x, z), Math.min(1, Math.max(0, 0.35 + c * 0.9))], i * 4); }
+  const geo = new THREE.PlaneGeometry(46, 40, GRID.nx, GRID.nz).rotateX(-Math.PI / 2), P = geo.attributes.position, { y, mask } = await relief;
+  for (let i = 0; i < P.count; i++) P.setXYZ(i, P.getX(i), y[i], P.getZ(i) + GRID.dz);
   const [soil, litter, moss, rock, brick, plaster, bark] = await pictures;
   geo.setAttribute('mask', new THREE.BufferAttribute(mask, 4)); shade(geo);
   const g = new THREE.MeshStandardMaterial({ map: soil.map, normalMap: soil.normalMap, roughness: 1 });
@@ -82,5 +83,5 @@ export async function createLand(scene, low) {
   const button = new THREE.Group(); for (const q of [face, rim]) { const m = new THREE.Mesh(q, red); m.castShadow = m.receiveShadow = true; button.add(m); } button.position.set(G.BUTTON.x, G.height(G.BUTTON.x, G.BUTTON.z) + 0.2, G.BUTTON.z); button.rotation.set(-1.26, 0.2, 0.5); scene.add(button);
   const { createToy } = await import('./toy.js');
   const toy = await createToy(scene, moss);
-  return { toy, toyPoke: toy, land, stones, well, wellY: wy, prof, mats: { bark, moss }, button };
+  return { pictures: [soil, litter, moss, rock, brick, bark].flatMap(Object.values), toy, toyPoke: toy, land, stones, well, wellY: wy, prof, mats: { bark, moss }, button };
 }

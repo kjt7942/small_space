@@ -122,15 +122,30 @@ export function createPost(renderer, { samples = 4, taps = 56 } = {}) {
     const blob = await new Promise(r => renderer.domElement.toBlob(r, 'image/png')); renderer.setPixelRatio(pr); renderer.setSize(old.x, old.y, false); sum.dispose(); resize(...keep); renderer.shadowMap.needsUpdate = true;
     return blob;
   }
-  /** 첫 프레임 전에 셰이더를 한꺼번에 맡겨 두고 기다린다. 그리면서 하나씩 만들면 몇 초씩 멈춘다 */
-  function warm(scene, camera) {
-    const jobs = [], q = new THREE.PlaneGeometry(2, 2), bg = scene.background, none = () => {};
-    const only = how => ({ traverseVisible: none, traverse: f => scene[how](o => o.layers.test(camera.layers) && f(o)) }); // 층마다 빛의 수가 달라 셰이더도 다르다
-    const layers = f => { for (const l of [0, 2]) { camera.layers.set(l); scene.background = l ? null : bg; renderer.setRenderTarget(main); f(); } camera.layers.set(0); scene.background = bg; };
-    layers(() => jobs.push(renderer.compileAsync(only('traverseVisible'), camera, scene)));
-    for (const m of [gather, mix, shrink, bokeh, soften, join, copy, finish]) { renderer.setRenderTarget(m === finish ? null : lit); jobs.push(renderer.compileAsync(new THREE.Mesh(q, m), camera)); }
-    layers(() => renderer.compile(only('traverse'), camera, scene)); // 지금 안 보이는 것(비, 눈 따위)은 맡기기만 하고 기다리지 않는다
+  // 층마다 빛의 수가 달라 셰이더도 다르므로 따로 맡긴다
+  function shaders(scene, camera, how) {
+    const jobs = [], bg = scene.background;
+    for (const l of [0, 2]) { camera.layers.set(l); scene.background = l ? null : bg; renderer.setRenderTarget(main); jobs.push(renderer.compileAsync({ traverseVisible() {}, traverse: f => scene[how](o => o.layers.test(camera.layers) && f(o)) }, camera, scene)); }
+    camera.layers.set(0); scene.background = bg; return jobs;
+  }
+  // 그림자용 재질은 three가 그릴 때 만든다. 같은 설정의 재질을 먼저 맡겨 두면 그 셰이더를 이어 쓴다(WebGLShadowMap의 getDepthMaterial과 같은 규칙)
+  const SIDE = { [THREE.FrontSide]: THREE.BackSide, [THREE.BackSide]: THREE.FrontSide, [THREE.DoubleSide]: THREE.DoubleSide };
+  function shadows(scene, camera) {
+    renderer.setRenderTarget(main);
+    return renderer.compileAsync({ traverseVisible() {}, traverse: f => scene.traverseVisible(o => {
+      const m = o.material; if (!o.isMesh || !o.castShadow || !o.layers.mask || Array.isArray(m)) return;
+      f(Object.create(o, { material: { value: o.customDepthMaterial ?? new THREE.MeshDepthMaterial({ side: m.shadowSide ?? SIDE[m.side], map: m.map ?? null, alphaMap: m.alphaMap ?? null, alphaTest: m.alphaToCoverage ? 0.5 : m.alphaTest }) } }));
+    }) }, camera);
+  }
+  /** 첫 프레임 전에 보이는 것의 셰이더를 한꺼번에 맡겨 두고 기다린다. 그리면서 하나씩 만들면 몇 초씩 멈춘다 */
+  function warm(scene, camera, pictures = []) {
+    const jobs = [...shaders(scene, camera, 'traverseVisible'), shadows(scene, camera)], q = new THREE.PlaneGeometry(2, 2);
+    for (const m of [gather, mix, shrink, bokeh, soften, join, copy, finish, bloom.materialHighPassFilter, ...bloom.separableBlurMaterials, bloom.compositeMaterial]) { renderer.setRenderTarget(m === finish ? null : lit); jobs.push(renderer.compileAsync(new THREE.Mesh(q, m), camera)); }
+    // 셰이더를 만드는 동안 그림을 그래픽 카드에 올려 둔다
+    const up = new Set(pictures); scene.traverseVisible(o => { if (o.layers.mask) for (const m of [o.material].flat()) if (m) for (const k in m) if (m[k]?.isTexture && m[k].image) up.add(m[k]); }); for (const t of up) if (!t.isRenderTargetTexture && t.mapping === THREE.UVMapping) renderer.initTexture(t);
     return Promise.all(jobs);
   }
-  return { S, bloom, render, resize, photo, warm, behind: back };
+  /** 아직 안 보이는 것(비, 눈 따위)은 첫 화면이 뜬 뒤에 뒤에서 준비한다 */
+  const warmRest = (scene, camera) => { shaders(scene, camera, 'traverse'); };
+  return { S, bloom, render, resize, photo, warm, warmRest, behind: back };
 }

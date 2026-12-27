@@ -64,7 +64,7 @@ export async function createToy(scene,moss) {
   car.scale.setScalar(k);
   car.position.copy(box.getCenter(new THREE.Vector3())).multiplyScalar(-k);
   car.position.y=-box.min.y*k;
-  toy.add(car); toy.rotation.y=TOY.yaw;
+  toy.add(car); toy.rotation.y=TOY.yaw; toy.name='toy';
   toy.position.set(TOY.x,height(TOY.x,TOY.z),TOY.z); scene.add(toy);
   toy.updateMatrixWorld(true);
   // 원본 루트의 첫 자식은 차체, 나머지는 독립 바퀴다. 타이어 바닥만 살짝 묻는다.

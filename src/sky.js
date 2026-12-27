@@ -35,7 +35,7 @@ export function createSky({ scene, renderer }, post) {
   const gobo = new THREE.WebGLRenderTarget(512, 512, { type: THREE.HalfFloatType, depthBuffer: false }), sway = new THREE.ShaderMaterial({ depthTest: false, uniforms: { t: { value: leaves() }, time: U.uTime, wind: U.uWind, open: { value: 0 } }, vertexShader: 'varying vec2 vUv; void main(){ vUv=uv; gl_Position=vec4(position.xy,0.,1.); }',
     fragmentShader: `varying vec2 vUv; uniform sampler2D t; uniform float time,wind,open; void main(){ vec2 a=vec2(sin(time*.31)+.5*sin(time*.83),cos(time*.27)+.4*sin(time*.71))*.006*(.4+wind), b=vec2(cos(time*.43+1.),sin(time*.37+2.))*.009*(.4+wind);
       float k=texture2D(t,vUv*1.15+a).r*texture2D(t,vUv.yx*.8+b+.37).r*2.6; k=smoothstep(.16,.62,k); k=mix(k,.6,open); gl_FragColor=vec4(vec3(.03+.97*k),1.); }` });
-  sun.map = gobo.texture; post.S.tG.value = gobo.texture; const quad = new FullScreenQuad(sway);
+  sun.map = gobo.texture; post.S.tG.value = gobo.texture; const quad = new FullScreenQuad(sway); renderer.setRenderTarget(gobo); renderer.compile(new THREE.Mesh(new THREE.PlaneGeometry(), sway), new THREE.Camera()); renderer.setRenderTarget(null); // 미리 맡겨 첫 update가 기다리지 않게
   const col = C(0, 0, 0), h1 = C(0, 0, 0), d = new THREE.Vector3(), s = { night: 0, lamp: 0, beam: 0 };
   function update(hour, rain, dt) {
     hour = ((hour % 24) + 24) % 24; let i = 0; while (DAY[i + 1][0] <= hour) i++; const a = DAY[i], b = DAY[i + 1], k = (hour - a[0]) / (b[0] - a[0]), m = j => a[j] + (b[j] - a[j]) * k, dim = 1 - 0.72 * rain;

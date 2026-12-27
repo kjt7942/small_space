@@ -17,16 +17,22 @@ const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPrefer
 renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap; renderer.shadowMap.autoUpdate = false; renderer.info.autoReset = false;
 const scene = new THREE.Scene(); scene.background = new THREE.Color(); const camera = new THREE.PerspectiveCamera(21.5, 1, 0.6, 110);
 const env = await new HDRLoader().loadAsync('tex/env.hdr'); env.mapping = THREE.EquirectangularReflectionMapping; env.wrapS = THREE.RepeatWrapping; scene.environment = env;
-const post = createPost(renderer, { samples: LOW ? 2 : 4, taps: LOW ? 28 : 56 }), sky = createSky({ scene, renderer }, post), land = await createLand(scene, LOW), water = createWater({ scene, camera }, post, env, sky), air = createAir(scene);
+renderer.compile(new THREE.Mesh(new THREE.PlaneGeometry(), new THREE.MeshStandardMaterial()), camera, scene); // 하늘빛 지도를 미리 만들게 한다. 늦게 만들면 모든 셰이더가 그 뒤에서 기다린다
+const post = createPost(renderer, { samples: LOW ? 2 : 4, taps: LOW ? 28 : 56 }), sky = createSky({ scene, renderer }, post), landing = createLand(scene, LOW), water = createWater({ scene, camera }, post, env, sky), air = createAir(scene);
 const kst = () => new Date(Date.now() + 9 * 36e5); const month = kst().getUTCMonth() + 1, season = params.get('season') ?? (month < 3 || month > 11 ? 'winter' : month < 6 ? 'spring' : month < 9 ? 'summer' : 'autumn');
 const ctx = { scene, camera, renderer, season }, parts = [], files = import.meta.glob(['./veg.js', './ant.js', './critters.js', './audio.js', './ui.js']), only = params.get('only')?.split(',');
-for (const n of ['veg', 'ant', 'critters', 'audio', 'ui']) { if (!files[`./${n}.js`] || (only && !only.includes(n))) continue; try { ctx[n] = await (await files[`./${n}.js`]()).create(ctx); parts.push(ctx[n]); } catch (e) { if (!import.meta.env.DEV) throw e; console.error(n, e.stack); } }
-const { veg, ant, critters, audio, ui } = ctx;
+let before; for (const n of ['veg', 'ant', 'critters', 'audio', 'ui']) { if (n === 'critters') { await landing; before = new Set(scene.children); } if (!files[`./${n}.js`] || (only && !only.includes(n))) continue; try { ctx[n] = await (await files[`./${n}.js`]()).create(ctx); parts.push(ctx[n]); } catch (e) { if (!import.meta.env.DEV) throw e; console.error(n, e.stack); } }
+const { veg, ant, critters, audio, ui } = ctx, land = await landing; // 땅은 다른 스레드가 셈하는 동안 나머지를 먼저 짓는다
 
 // ---- 하루, 계절, 날씨 (한국 시간) ----
 const HOURS = { dawn: 6.6, morning: 8.3, noon: 12.5, dusk: 17.2, night: 22 }, clock = () => { const d = kst(); return d.getUTCHours() + d.getUTCMinutes() / 60; };
 let wantHour = params.get('time'); wantHour = wantHour == null || wantHour === 'now' ? null : HOURS[wantHour] ?? +wantHour; let hour = wantHour ?? clock(), weather = params.get('weather') ?? 'auto', rain = weather === 'rain' ? 1 : 0, wet = rain, shower = 0, nextRain = 420 + Math.random() * 400;
 if (critters) critters.season = season;
+// 이웃과 장난감 차는 셰이더가 많아 첫 화면 뒤로 미룬다. 준비될 때까지 어느 층에도 두지 않아 그려지지 않는다
+const late = []; for (const o of scene.children) if (o.name === 'toy' || !before.has(o)) o.traverse(m => m.isMesh && late.push([m, m.layers.mask]));
+const show = on => { for (const [m, mask] of late) m.layers.mask = on ? mask : 0; };
+async function arrive() { show(true); const ready = post.warm(scene, camera); show(false); await ready; show(true); post.warmRest(scene, camera); }
+sky.update(hour, rain, 0); show(false); const shaders = post.warm(scene, camera, land.pictures); // 켜진 등의 수가 정해진 다음 맡기고, 그동안 나머지를 준비한다
 
 // ---- 이슬: 잎에 맺힌 것과 개미가 나르는 큰 방울 ----
 const KEY = 'small_space', save = JSON.parse(localStorage.getItem(KEY) || '{"well":0,"full":0}'), FULL = 12, store = () => localStorage.setItem(KEY, JSON.stringify(save));
@@ -141,9 +147,9 @@ function step(dt) {
 function frame(now) {
   const raw = now - last; last = now; if (shooting) return; const dt = Math.min(0.05, raw / 1000), c = performance.now(); if (raw < 200) { mean += (raw - mean) * 0.05; adapt(raw); }
   step(dt); renderer.info.reset(); if (n % (LOW ? 3 : 2) === 0 || raw > 30) renderer.shadowMap.needsUpdate = true; post.render(scene, camera, sky.sun); n++; cpu += (performance.now() - c - cpu) * 0.05;
-  if (n === 3) { cover.textContent = ""; cover.style.opacity = 0; cover.style.pointerEvents = "none"; setTimeout(() => cover.remove(), 700); }
+  if (n === 3) { cover.textContent = ""; cover.style.opacity = 0; cover.style.pointerEvents = "none"; setTimeout(() => cover.remove(), 700); arrive(); }
 }
-step(0); await post.warm(scene, camera); last = performance.now(); renderer.setAnimationLoop(frame);
+step(0); await shaders; last = performance.now(); renderer.setAnimationLoop(frame);
 /** 화면 없이도 잴 수 있게: GPU가 끝날 때까지 기다린 한 프레임 시간 */
 function bench(k = 40) { renderer.setAnimationLoop(null); const gl = renderer.getContext(), px = new Uint8Array(4), go = () => { frame(last + 16.7); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px); }; for (let i = 0; i < 6; i++) go(); const a = performance.now(); for (let i = 0; i < k; i++) go(); const ms = (performance.now() - a) / k; last = performance.now(); renderer.setAnimationLoop(frame); return +ms.toFixed(2); }
 /** 촬영용: 시각, 구도, 비를 바로 맞춘다 */

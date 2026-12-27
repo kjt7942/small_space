@@ -85,14 +85,14 @@ export const px = v => v / 1024, LEAF = [0.9, 0.95, 0.75], STEM = [0.13, 0.19, 0
 // 무늬 그림의 네모 [x0, y0, x1, y1](위에서 잰 값)을 입힌 휘는 카드
 export const card = (b, spine, half, across, [x0, y0, x1, y1], c, part, bow = 0, along = false) => b.sheet(spine, across, (t, u) => ({ x: u * half, z: -bow * u * u * half, slope: -2 * bow * u, u: px(along ? x0 + (x1 - x0) * t : x0 + (x1 - x0) * (u * 0.5 + 0.5)), v: 1 - px(along ? y0 + (y1 - y0) * (u * 0.5 + 0.5) : y1 + (y0 - y1) * t), c: typeof c === 'function' ? c(t, u) : c }), part);
 function flowerHead(b, r, at, axis, size, open, fine) {
-  const e1 = axis.clone().cross(V(0.3, 0.1, 1)).normalize(), e2 = axis.clone().cross(e1), dir = a => e1.clone().multiplyScalar(Math.cos(a)).addScaledVector(e2, Math.sin(a)), n = Math.round(between(r, 18, 22)), seg = fine ? 5 : 3;
+  const e1 = axis.clone().cross(V(0.3, 0.1, 1)).normalize(), e2 = axis.clone().cross(e1), dir = a => e1.clone().multiplyScalar(Math.cos(a)).addScaledVector(e2, Math.sin(a)), n = Math.round(between(r, 18, 22)), seg = fine > 1 ? 10 : fine ? 5 : 3;
   for (let i = 0; i < n; i++) {
     const a = i / n * TAU + between(r, -0.06, 0.06), o = dir(a), under = i % 2, L = size * between(r, 0.9, 1.06), lift = (1 - open) * 1.35 + (under ? 0.02 : 0.13) + between(r, -0.07, 0.07), droop = between(r, 0.25, 0.65) * open, p = at.clone().addScaledVector(o, size * 0.16).addScaledVector(axis, under ? -0.006 : 0.004), pts = [p.clone()];
     for (let k = 1; k <= seg; k++) { const q = lift - droop * (k / seg) ** 1.5; p.addScaledVector(o, Math.cos(q) * L / seg).addScaledVector(axis, Math.sin(q) * L / seg); pts.push(p.clone()); }
-    const s = i % 3, tone = between(r, 0.72, 0.84); card(b, frames(pts, axis, between(r, -0.25, 0.25)), L * 0.2, 2, [s * 150 + 5, 607, s * 150 + 145, 1017], t => { const k = tone * (0.72 + 0.28 * Math.min(1, t * 2.5)); return [k, k, k]; }, [1, 1, 0.5, 0.55], fine ? 0.22 : 0.15);
+    const s = i % 3, tone = between(r, 0.72, 0.84); card(b, frames(pts, axis, between(r, -0.25, 0.25)), L * 0.2, fine > 1 ? 6 : 2, [s * 150 + 5, 607, s * 150 + 145, 1017], t => { const k = tone * (0.72 + 0.28 * Math.min(1, t * 2.5)); return [k, k, k]; }, [1, 1, 0.5, 0.55], fine ? 0.22 : 0.15);
   }
   // 가운데: 바깥부터 피는 작은 꽃들
-  const R = size * 0.27, dome = q => at.clone().addScaledVector(axis, R * 0.42 * (1 - (q / R) ** 2)), m = fine ? 90 : 26;
+  const R = size * 0.27, dome = q => at.clone().addScaledVector(axis, R * 0.42 * (1 - (q / R) ** 2)), m = fine > 1 ? 210 : fine ? 90 : 26;
   { const rows = [0, 0.5, 1].map(f => Array.from({ length: 11 }, (_, j) => { const o = dir(j / 10 * TAU); return b.vert(dome(R * f).addScaledVector(o, R * f), axis.clone().addScaledVector(o, f).normalize(), 0, 0, [0.34, 0.20, 0.015], [0, 0, 0, 0.8]); })); b.grid(rows); }
   for (let i = 0; i < m; i++) {
     const f = Math.sqrt((i + 0.5) / m), q = R * f, a = i * GOLD, o = dir(a), c = mix([0.36, 0.38, 0.03], [0.78, 0.42, 0.02], Math.min(1, f * 1.5)), base = dome(q).addScaledVector(o, q), up = axis.clone().addScaledVector(o, f * 0.8).normalize(), h = R * (0.1 + 0.16 * f), w = R * 0.95 / Math.sqrt(m), s1 = up.clone().cross(V(0.2, 0.5, 0.9)).normalize(), s2 = up.clone().cross(s1), tip = base.clone().addScaledVector(up, h), ring = [0, 1, 2, 3].map(k => { const n2 = s1.clone().multiplyScalar(Math.cos(k * TAU / 4)).addScaledVector(s2, Math.sin(k * TAU / 4)); return b.vert(base.clone().addScaledVector(n2, w), n2.clone().add(up).normalize(), 0, 0, c.map(v => v * 0.55), [0, 0, 0, 0.7]); }), top = b.vert(tip, up, 0, 0, c, [0, 0, 0, 0.6]);
@@ -100,6 +100,14 @@ function flowerHead(b, r, at, axis, size, open, fine) {
   }
   // 꽃받침(총포)
   b.grid([[0.05, -0.2], [0.25, -0.12], [0.24, 0.0]].map(([rr, h]) => Array.from({ length: 9 }, (_, j) => { const o = dir(-j / 8 * TAU); return b.vert(at.clone().addScaledVector(o, size * rr).addScaledVector(axis, size * h), o.clone().addScaledVector(axis, -0.5).normalize(), 0, 0, STEM.map(v => v * (j % 2 ? 0.75 : 1.05)), [0, 0, 0.1, 0.7]); })));
+}
+/** 가까이서 보는 데이지 한 송이. 키가 1이고 head는 꽃의 반지름. 나비가 앉을 꽃 가운데(top)도 준다 */
+export function daisy(seed, head) {
+  const r = random(seed), b = new Builder(), yaw = r() * TAU, stem = arc(V(0, -0.04, 0), yaw, between(r, 0.02, 0.1), between(r, -0.12, 0.16), 1.04, 18), top = stem.at(-1), axis = V(between(r, -0.3, 0.3), 1, between(r, 0.3, 0.6)).normalize();
+  top.y -= head * 0.1; b.tube(stem, t => head * (0.062 - 0.018 * t + 0.03 * Math.max(0, t - 0.94) / 0.06), 10, t => mix([0.12, 0.085, 0.035], STEM.map(v => v * (1.05 + 0.2 * Math.sin(t * 40))), Math.min(1, t * 4)), [0, 0, 0.15, 0.6]);
+  flowerHead(b, r, top, axis, head, 1, 2);
+  for (let i = 0; i < 9; i++) { const low = i < 5, f = low ? 0.05 : 0.2 + (i - 5) * 0.14, L = head * (low ? between(r, 1.0, 1.35) : 0.95 - (i - 5) * 0.16), c = between(r, 0.75, 1); card(b, frames(arc(stem[Math.round(f * 18)], i * GOLD + yaw, low ? 0.95 : 0.6, low ? 0.75 : 0.95, L, 10), UP), L * 0.45, 6, [470, 610, 850, 1018], t => LEAF.map(q => q * c * (0.5 + 0.5 * Math.min(1, t * 2 + f))), [1, 0, 0.6, 0.55], -0.18); }
+  return { geo: b.build(), top };
 }
 export function wildflowers(fine) {
   return Array.from({ length: fine ? 4 : 2 }, (_, v) => { const r = random(97 + v * 41), b = new Builder(), yaw = r() * TAU, stem = arc(V(0, -0.04, 0), yaw, between(r, 0, 0.12), between(r, 0.15, 0.4), 1.04, fine ? 9 : 5);
