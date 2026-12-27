@@ -8,7 +8,7 @@ import { fungi as marasmius } from './fungi.js';
 import { ivy, ivySkin } from '../boong/ivy.js';
 import { berries, bareTwigs } from '../boong/winter.js';
 import { snowBush, greenMat } from '../boong/snowwood.js';
-import { rimeShrubs, frostMat } from '../boong/rime.js';
+import { rimeShrubs } from '../boong/rime.js';
 import { openBurr, chestnut } from '../boong/rollers.js';
 import { acorn } from '../boong/squirrel.js';
 import { kakiSkin, kakiCalyx } from '../boong/kaki.js';
@@ -43,17 +43,15 @@ export function garden(scene,tufts,caps,leaves,sticks) {
   scatter(deadLeaves(!LOW),skin('plants'),leaves.filter((_,i)=>i%2===0),!LOW);
   scatter([oak[1],oak[2],maple[3]],autumn,leaves.filter((_,i)=>i%2),!LOW);
   const trunk=trunks(true,12)[0];
-  const bark=skin('bark');
-  for (const t of [bark.map,bark.normalMap]) t.wrapS=t.wrapT=T.RepeatWrapping;
+  const {map,normalMap}=skin('bark'), bark=new T.MeshStandardMaterial({map,normalMap,vertexColors:true,roughness:.92}); // 풀잎 재질은 줄기에 그림을 입히지 않아 하얗게 나온다
+  for (const t of [map,normalMap]) t.wrapS=t.wrapT=T.RepeatWrapping;
   scatter([trunk],bark,[[-14,-11,2.1,height(-14,-11),0]]);
   scatter(berries(false),brush,[[9,-6,1.7],[-9,7,1.8],[13,-11,2]]);
   scatter([bareTwigs(new Builder(),rand,4,1).build()],plain,[[-12,6,1.55],[7,-10,2.2]]);
-  const shrub=snowBush(73,0), rime=rimeShrubs(0)[0];
+  const shrub=snowBush(73,LOW?1:2), rime=rimeShrubs(0)[0];
   const base=[matrix([13,-9,2.1])], bush=[matrix([-10,-8,2.6])];
   instanced(scene,shrub.green,greenMat(),base);
   instanced(scene,rime.wood,plain,bush);
-  const snow=instanced(scene,shrub.snow,new T.MeshStandardMaterial({color:0xc9d3d9}),base);
-  let frost = LOW ? null : instanced(scene,rime.frost,frostMat(),bush);
 
   const nuts=openBurr();
   const lying=[[2,5,.28,height(2,5)+.18]], burr=[[9.9,-5,.7,height(9.9,-5)+.5,0]];
@@ -101,14 +99,11 @@ export function garden(scene,tufts,caps,leaves,sticks) {
     cull,
     setSeason(s) {
       now=s; if(s!=='winter' && !warm) grow();
-      if(s==='winter' && !frost) frost=instanced(scene,rime.frost,frostMat(),bush);
       if(warm) { warm.visible=s!=='winter'; autumnal.visible=s==='autumn'; spring.visible=s==='spring'; }
       U.uTint.value.set(...TINT[s]); brush.color.setRGB(...TINT[s]);
     },
     update(t) {
       if(now==='autumn') gust(t*.62,6,()=>0);
       if(now==='spring') petals(t*.5,6,()=>0);
-      snow.visible=U.uSnow.value>.23;
-      if(frost) frost.visible=snow.visible;
     }};
 }
