@@ -117,15 +117,15 @@ function solve(l,body) {
 }
 
 let smallModel;
-export async function create({scene, nest}) {
+export async function create({scene, nest, at}) {
   const loader = new GLTFLoader();
   const glb = nest ? (smallModel ??= loader.loadAsync('mdl/ant_small.glb')) : loader.loadAsync('mdl/ant.glb');
   const {mesh:body,nodes:b} = skin((await glb).scene);
   const group = new T.Group(), pos = group.position, mouth = new V();
   scene.add(group); group.add(body);
-  const [x,z] = nest ?? [.6,3];
+  const [x,z,facing=.98] = nest ?? at ?? [.6,3]; // at: 지난번에 있던 자리와 바라보던 쪽
   pos.set(x,floor(x,z),z);
-  let path=[], arrive, target, held, phase=0, yaw=.98, speed=0, settling=0;
+  let path=[], arrive, target, held, phase=0, yaw=facing, speed=0, settling=0;
   const legs = [];
   function plant(l,lead) {
     const v = l.home.clone().applyAxisAngle(up,yaw+PI).add(pos);

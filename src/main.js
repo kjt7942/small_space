@@ -20,7 +20,9 @@ const env = await new HDRLoader().loadAsync('tex/env.hdr'); env.mapping = THREE.
 renderer.compile(new THREE.Mesh(new THREE.PlaneGeometry(), new THREE.MeshStandardMaterial()), camera, scene); // 하늘빛 지도를 미리 만들게 한다. 늦게 만들면 모든 셰이더가 그 뒤에서 기다린다
 const post = createPost(renderer, { samples: LOW ? 2 : 4, taps: LOW ? 28 : 56 }), sky = createSky({ scene, renderer }, post), landing = createLand(scene, LOW), water = createWater({ scene, camera }, post, env, sky), air = createAir(scene);
 const kst = () => new Date(Date.now() + 9 * 36e5); const SEASONS = ['auto', 'spring', 'summer', 'autumn', 'winter'], month = kst().getUTCMonth() + 1, native = month < 3 || month > 11 ? 'winter' : month < 6 ? 'spring' : month < 9 ? 'summer' : 'autumn'; let pickedSeason = SEASONS.includes(params.get('season')) ? params.get('season') : 'auto', season = pickedSeason === 'auto' ? native : pickedSeason;
-const ctx = { scene, camera, renderer, season }, parts = [], files = import.meta.glob(['./veg.js', './ant.js', './critters.js', './audio.js', './ui.js']), only = params.get('only')?.split(',');
+const KEY = 'small_space', save = JSON.parse(localStorage.getItem(KEY) || '{"well":0,"full":0}'), FULL = 12, store = () => localStorage.setItem(KEY, JSON.stringify(save));
+const spot = [save.at].flat(), known = spot.length === 3 && spot.every(Number.isFinite) && G.walkable(spot[0], spot[1], 0.1); // 땅이 바뀌어 설 수 없는 자리면 처음 자리에서
+const ctx = { scene, camera, renderer, season, at: known ? spot : undefined }, parts = [], files = import.meta.glob(['./veg.js', './ant.js', './critters.js', './audio.js', './ui.js']), only = params.get('only')?.split(',');
 let before; for (const n of ['veg', 'ant', 'critters', 'audio', 'ui']) { if (n === 'critters') { await landing; before = new Set(scene.children); } if (!files[`./${n}.js`] || (only && !only.includes(n))) continue; try { ctx[n] = await (await files[`./${n}.js`]()).create(ctx); parts.push(ctx[n]); } catch (e) { if (!import.meta.env.DEV) throw e; console.error(n, e.stack); } }
 const { veg, ant, critters, audio, ui } = ctx, land = await landing; // 땅은 다른 스레드가 셈하는 동안 나머지를 먼저 짓는다
 
@@ -34,7 +36,6 @@ async function arrive() { show(true); const ready = post.warm(scene, camera); sh
 sky.update(hour, rain, 0); show(false); const shaders = post.warm(scene, camera, land.pictures); // 켜진 등의 수가 정해진 다음 맡기고, 그동안 나머지를 준비한다
 
 // ---- 이슬: 잎에 맺힌 것과 개미가 나르는 큰 방울 ----
-const KEY = 'small_space', save = JSON.parse(localStorage.getItem(KEY) || '{"well":0,"full":0}'), FULL = 12, store = () => localStorage.setItem(KEY, JSON.stringify(save));
 const sites = (veg?.dewSites ?? []).slice(0, 700).map(s => ({ ...s, k: 1, fall: 0 })), M = new THREE.Matrix4(), falls = [];
 const setDew = (s, i) => { const r = s.r * s.k; water.dew.setMatrixAt(i, M.makeScale(r, r * 0.84, r).setPosition(s.x, s.y, s.z)); };
 sites.forEach(setDew); water.dew.count = sites.length; water.dew.instanceMatrix.needsUpdate = true;
@@ -129,7 +130,7 @@ async function setSeason(v) {
   step(0); await post.warm(scene, camera); if (id === turning) ui?.fade?.(0);
 }
 const sync = () => ui?.set?.({ time: Object.keys(HOURS).find(k => HOURS[k] === wantHour) ?? 'now', season: pickedSeason, weather, camera: mode }); let sleepAt = 0, shooting = false;
-if (ui) Object.assign(ui.on, { start: () => { started = true; audio?.start(); want.d = HOME.d; want.a = HOME.a; want.y = HOME.y; if (!save.hello) { save.hello = 1; store(); setTimeout(() => ui.hint?.('땅을 누르면 개미가 걸어가요'), 5000); setTimeout(() => ui.hint?.('맑은 이슬을 누르면 우물로 날라요'), 14000); } },
+if (ui) Object.assign(ui.on, { start: () => { started = true; wake(); audio?.start(); want.d = HOME.d; want.a = HOME.a; want.y = HOME.y; if (!save.hello) { save.hello = 1; store(); setTimeout(() => ui.hint?.('땅을 누르면 개미가 걸어가요'), 5000); setTimeout(() => ui.hint?.('맑은 이슬을 누르면 우물로 날라요'), 14000); } },
   time: v => { wantHour = HOURS[v] ?? null; }, season: setSeason, weather: setWeather, camera: v => { mode = v; }, volume: v => audio?.setVolume(v), photo: () => photo(), sleep: m => { sleepAt = m ? performance.now() + m * 6e4 : 0; }, fullscreen: full });
 if (started) { ui?.title?.(false); Object.assign(view, fixed ? {} : HOME); } else ui?.title?.(true); sync();
 if (ant && audio) ant.onStep = (p, s, v) => audio.step(p, s, v);
@@ -169,6 +170,9 @@ function frame(now) {
   if (n === 3) { cover.textContent = ""; cover.style.opacity = 0; cover.style.pointerEvents = "none"; setTimeout(() => cover.remove(), 700); arrive(); }
 }
 step(0); await shaders; last = performance.now(); renderer.setAnimationLoop(frame);
+// 개미가 있던 자리를 적어 둔다. 갑자기 꺼져도 몇 초 전 자리는 남는다
+const remember = () => { if (!ant) return; save.at = [ant.pos.x, ant.pos.z, ant.yaw].map(v => +v.toFixed(3)); store(); };
+addEventListener('pagehide', remember); document.addEventListener('visibilitychange', () => document.hidden && remember()); setInterval(remember, 5000);
 /** 화면 없이도 잴 수 있게: GPU가 끝날 때까지 기다린 한 프레임 시간 */
 function bench(k = 40) { renderer.setAnimationLoop(null); const gl = renderer.getContext(), px = new Uint8Array(4), go = () => { frame(last + 16.7); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px); }; for (let i = 0; i < 6; i++) go(); const a = performance.now(); for (let i = 0; i < k; i++) go(); const ms = (performance.now() - a) / k; last = performance.now(); renderer.setAnimationLoop(frame); return +ms.toFixed(2); }
 /** 촬영용: 시각, 구도, 비를 바로 맞춘다 */

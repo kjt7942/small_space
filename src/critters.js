@@ -9,7 +9,7 @@ import { butterfly, ladybird } from './insects.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { brookFish } from './fish.js';
 import { ripple } from './water.js';
-import { onBridge, height, normal, smooth, PATH, TRAIL, rng } from './ground.js';
+import { height, normal, smooth, PATH, TRAIL, rng } from './ground.js';
 import { U } from './shared.js';
 import { create as createAnt } from './ant.js';
 
@@ -238,7 +238,7 @@ export async function create(ctx) {
     });
   }
   const fish=brookFish(ctx.scene,ripple);
-  updates.push((dt,t)=>fish.update(dt,t,ctx.ant && onBridge(ctx.ant.pos.x,ctx.ant.pos.z)));
+  updates.push((dt,t)=>fish.update(dt,t));
   const flowers=daisies(ctx.scene); let flight;
   const api={fish:fish.school,get list(){return list.filter(o=>o.r>0)},season:ctx.season,update(dt,t){dt=Math.max(0,dt); for(const fn of updates)fn(dt,t); if(api.season!=='winter')flight??=visitors(ctx.scene,list,flowers); flight?.(dt,t,api.season)}};
   return api;

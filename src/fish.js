@@ -1,26 +1,28 @@
-// 각시붕어와 구피: 세 무리가 개울 위아래를 오가며 물살을 거슬러 서 있다가, 톡 차고 나가 미끄러지고, 서로 쫓고, 놀라면 흩어진다. 앞이 +z, 몸길이 1
+// 각시붕어와 구피: 다섯 무리가 개울 위아래를 오가며 물살을 거슬러 서 있다가, 톡 차고 나가 미끄러지고, 서로 쫓고, 놀라면 흩어진다. 앞이 +z, 몸길이 1
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { height, lines, rng, smooth, BRIDGE, WATER_Y } from './ground.js';
 
 const { sin, cos, PI, hypot, atan2, max, min, exp } = Math, wrap = a => atan2(sin(a), cos(a));
 const deep = -0.7; // 바닥이 이보다 높은 곳으로는 가지 않는다
-const REACH = [-10.5, 10]; // 오가는 물길의 위아래 끝
+const START = [2.4, -4, 7, -9, 5]; // 무리마다 처음 있는 곳
 const middle = z => lines.brook.reduce((a, b) => Math.abs(b[1] - z) < Math.abs(a[1] - z) ? b : a)[0];
 
 /** 헤엄만 셈한다(그림과 무관). events.rise(x,z): 물낯을 톡 건드림 */
 export function swim(n = 27, seed = 5) {
-  const r = rng(seed), fish = Array.from({ length: n }, (_, i) => { const g = i % 3, z = [2.2, -4, 7][g] + r() * 1.6 - 0.8; return { x: middle(z) + (r() - 0.5) * 0.7, z, y: -0.72, yaw: PI + r() - 0.5, v: 0.2, kick: r() * 2, beat: r() * 9, amp: 0.3, turn: 0, g, kind: (i / 3 | 0) % 9, size: 0.92 + 0.16 * r(), lane: r(), way: r() * 9, rise: 0, fear: 0, i }; }); for (const f of fish) { f.size *= KINDS[f.kind].size; f.tall = { bitterling: 0.19, dame: 0.16 }[KINDS[f.kind].shape] ?? 0.13; }
-  const packs = [2.2, -4, 7].map(z => ({ z, to: z, wait: 3 + r() * 5 })); let game = null, nextGame = 2, nextRise = 3;
+  const r = rng(seed), fish = Array.from({ length: n }, (_, i) => { const g = i % 5, z = START[g] + r() * 1.6 - 0.8; return { x: middle(z) + (r() - 0.5) * 0.7, z, y: -0.72, yaw: PI + r() - 0.5, v: 0.2, kick: r() * 2, beat: r() * 9, amp: 0.3, turn: 0, g, kind: (i / 3 | 0) % 9, size: 0.92 + 0.16 * r(), lane: r(), way: r() * 9, rise: 0, fear: 0, i }; }); for (const f of fish) { f.size *= KINDS[f.kind].size; f.tall = { bitterling: 0.19, dame: 0.16 }[KINDS[f.kind].shape] ?? 0.13; }
+  const packs = START.map((z, i) => ({ z, to: z, wait: r() * 3, down: i % 2 > 0 })); let game = null, nextGame = 2, nextRise = 3;
   const api = { fish, scare(x, z, reach = 2) { for (const f of fish) { const d = hypot(f.x - x, f.z - z); if (d < reach) { f.fear = 1.1 - 0.4 * d / reach; f.yaw += wrap(atan2(f.x - x, f.z - z) - f.yaw) * 0.55; f.v = 2.6 - d * 0.5; } } },
-    step(dt, t, watcher, rise) { // watcher: 다리 위에서 들여다보는 개미
-      const by = BRIDGE.z + 1.3, far = packs.reduce((a, b) => Math.abs(b.z - by) > Math.abs(a.z - by) ? b : a); // 누가 다리에서 들여다보면 먼 무리만 빼고 놀러 온다
-      for (const p of packs) { if (watcher && p !== far) p.to = by + (p === packs[0] ? -0.35 : 0.45); else if (Math.abs(p.to - p.z) < 0.1 && (p.wait -= dt) < 0) { p.wait = 2 + r() * 6; p.to = REACH[0] + r() * (REACH[1] - REACH[0]); } p.z += max(-0.42, min(0.42, p.to - p.z)) * dt; p.x = middle(p.z) + 0.25 * sin(t * 0.3 + p.wait); }
+    step(dt, t, rise) {
+      for (const p of packs) { // 상류와 하류를 번갈아 오가니 갈 때마다 다리 밑을 지난다. 가끔 다리 곁에서 잠깐 논다
+        if (Math.abs(p.to - p.z) < 0.1 && (p.wait -= dt) < 0) { const play = r() < 0.25 && Math.abs(p.z - BRIDGE.z) > 3; p.wait = 1.5 + r() * 3.5; if (play) p.to = BRIDGE.z + 0.8 + r() * 1.4; else { p.down = !p.down; p.to = p.down ? 5.5 + r() * 4.5 : -3 - r() * 7.5; } }
+        p.z += max(-0.5, min(0.5, p.to - p.z)) * dt; p.x = middle(p.z) + 0.25 * sin(t * 0.3 + p.wait);
+      }
       if ((nextGame -= dt) < 0) { nextGame = 5 + r() * 5; const a = fish[r() * n | 0], b = fish.filter(f => f !== a && f.g === a.g).sort((p, q) => hypot(p.x - a.x, p.z - a.z) - hypot(q.x - a.x, q.z - a.z))[0]; game = { a, b, left: 2.6 }; }
       if (game && (game.left -= dt) < 0) game = null;
       if ((nextRise -= dt) < 0) { nextRise = 3 + r() * 5; fish[r() * n | 0].rise = 1.6; }
       for (const f of fish) {
-        const { x: cx, z: cz } = packs[f.g], chase = game?.a === f, run = game?.b === f; let ax = 0.16 * sin(t * 0.7 + f.way), az = -0.24 + 0.1 * sin(t * 0.53 + f.way * 2); // 물 흐르는 쪽(+z)을 거슬러 선다
+        const cz = packs[f.g].z + (f.lane - 0.5) * 1.8, cx = packs[f.g].x, chase = game?.a === f, run = game?.b === f; let ax = 0.16 * sin(t * 0.7 + f.way), az = -0.24 + 0.1 * sin(t * 0.53 + f.way * 2); // 물 흐르는 쪽(+z)을 거슬러 선다
         const hx = cx - f.x, hz = cz - f.z, hd = hypot(hx, hz); if (hd > 0.6) { ax += hx * 0.6; az += hz * 0.6; }
         for (const o of fish) if (o !== f) { const dx = f.x - o.x, dz = f.z - o.z, d = hypot(dx, dz) || 0.01; if (d < 0.26) { ax += dx / d * (0.26 - d) * 5; az += dz / d * (0.26 - d) * 5; } else if (d < 1) { ax += sin(o.yaw) * 0.03; az += cos(o.yaw) * 0.03; } }
         if (chase) { ax += (game.b.x - f.x) * 3; az += (game.b.z - f.z) * 3; } if (run) { ax += cos(t * 2.2) * 0.9; az += sin(t * 2.2) * 0.9; }
@@ -165,8 +167,8 @@ export function brookFish(scene, ripple) {
     const m = new THREE.InstancedMesh(geo, mat, mine.length); m.name = kind.name; m.castShadow = m.receiveShadow = true; m.frustumCulled = false; m.customDepthMaterial = depth; scene.add(m); return { m, mine, move };
   });
   const M = new THREE.Matrix4(), Q = new THREE.Quaternion(), E = new THREE.Euler(), P = new THREE.Vector3(), S = new THREE.Vector3();
-  return { school, update(dt, t, watcher) {
-    if (dt) school.step(dt, t, watcher, (x, z) => ripple(x, z, 0.35));
+  return { school, update(dt, t) {
+    if (dt) school.step(dt, t, (x, z) => ripple(x, z, 0.35));
     for (const { m, mine, move } of groups) { mine.forEach((f, i) => { m.setMatrixAt(i, M.compose(P.set(f.x, f.y, f.z), Q.setFromEuler(E.set(max(-0.5, min(0.5, -(f.climb ?? 0) * 1.6)), f.yaw, -f.turn * 0.5 + 0.2 * sin(t * 0.6 + f.way), 'YXZ')), S.setScalar(f.size))); move.setXYZ(i, f.beat, f.amp, f.turn); }); m.instanceMatrix.needsUpdate = move.needsUpdate = true; } // 이따금 몸을 기울여 옆구리를 반짝인다
   } };
 }
