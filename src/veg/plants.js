@@ -2,7 +2,7 @@ import { skin } from '../boong/world.js';
 import { garden } from './garden.js';
 import * as T from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
-import { loadTex } from '../shared.js';
+import { loadTex, LOW } from '../shared.js';
 import { rng, height, clearance, pathMask, BRIDGE, WELL, TOY, BUTTON, noise } from '../ground.js';
 
 const V = (x,y,z)=>new T.Vector3(x,y,z), tau = Math.PI*2;
@@ -58,12 +58,12 @@ function liverwort() {
   const g=shape();
   for(let i=0;i<8;i++) {
     const a=i*2.4;
-    g.grid(6,4,(t,u)=>[radial(a,t*(.43+.13*Math.sin(i))-.08*t**6*Math.cos(tau*(u-.5)),
+    g.grid(LOW?4:6,4,(t,u)=>[radial(a,t*(.43+.13*Math.sin(i))-.08*t**6*Math.cos(tau*(u-.5)),
       .05+t*.19+.028*Math.sin(15*t+i)*t+.072*Math.abs(u-.5))
       .add(radial(a+1.57,(u-.5)*(.05+.32*t),0)),0x689341,(.39+.64*t)*(u===.5?.62:1)]);
   }
   g.stalk(4,6,t=>V(.11*t*t,.76*t,0),()=>.017,()=>0x819544);
-  g.grid(5,64,(t,u)=>{
+  g.grid(LOW?3:5,LOW?32:64,(t,u)=>{
     const groove=(.5-.5*Math.cos(8*tau*u))**2;
     return [radial(tau*u,t*(.215-.119*groove),.79-.12*t*t-.035*groove*t)
       .add(V(.11,0,0)),0x586b3d,.78-.32*groove];
@@ -159,12 +159,13 @@ export async function plants(scene,patches,foliage) {
   const b=BRIDGE;
   const {map,normalMap}=skin('bark');
   const bark=new T.MeshStandardMaterial({map,normalMap,side:T.DoubleSide,vertexColors:true,roughness:.92});
-  put(wood(b.width,b.half*2,64),bark,b.x,b.y-b.width,b.z,1,0xffffff,1,1,0);
+  put(wood(b.width,b.half*2,LOW?32:64),bark,b.x,b.y-b.width,b.z,1,0xffffff,1,1,0);
   const culled=[];
   for(const [geometry,{mat,items}] of batches) {
     const mesh=new T.InstancedMesh(geometry,mat,items.length);
     items.forEach(([matrix,color],i)=>{mesh.setMatrixAt(i,matrix);mesh.setColorAt(i,color);});
-    mesh.castShadow=mesh.receiveShadow=true;
+    mesh.castShadow=!LOW || mat===bark || geometry.attributes.position.count>1800;
+    mesh.receiveShadow=true;
     scene.add(mesh);
     if(items.length<4) { if(lost.has(geometry)) culled.push(()=>{mesh.visible=!bare;}); continue; }
     geometry.computeBoundingSphere();
@@ -183,5 +184,5 @@ export async function plants(scene,patches,foliage) {
     });
   }
   const beds=garden(scene,tufts,caps,leaves,sticks);
-  return { season:beds.update, setSeason(s) { bare=s==='winter'; beds.setSeason(s); }, cull:view=>culled.forEach(fn=>fn(view)) };
+  return { season:beds.update, setSeason(s) { bare=s==='winter'; beds.setSeason(s); }, cull(view) { culled.forEach(fn=>fn(view)); if(LOW) beds.cull(view); } };
 }

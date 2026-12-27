@@ -1,7 +1,7 @@
 // 하루의 빛. 해(또는 달)는 나뭇잎 무늬를 비추는 스포트라이트 하나다. 무늬는 매 프레임 조금씩 흔들린다.
 import * as THREE from 'three';
 import { FullScreenQuad } from 'three/addons/postprocessing/Pass.js';
-import { U } from './shared.js';
+import { U, LOW } from './shared.js';
 import { rng, LAMP } from './ground.js';
 
 const C = (r, g, b) => new THREE.Color(r, g, b);
@@ -28,11 +28,12 @@ function leaves() { // 나뭇잎 틈의 빛은 해 모양의 둥근 얼룩이 �
   const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; return t;
 }
 export function createSky({ scene, renderer }, post) {
-  const sun = new THREE.SpotLight(0xffffff, 1, 0, 0.40, 0.12, 0); sun.castShadow = true; sun.shadow.mapSize.set(4096, 4096); sun.shadow.camera.near = 25; sun.shadow.camera.far = 100; sun.shadow.normalBias = 0.02; sun.shadow.bias = -0.0002; sun.shadow.radius = 2.2;
+  const sun = new THREE.SpotLight(0xffffff, 1, 0, 0.40, 0.12, 0); sun.castShadow = true; sun.shadow.mapSize.set(LOW ? 2048 : 4096, LOW ? 2048 : 4096); sun.shadow.camera.near = 25; sun.shadow.camera.far = 100; sun.shadow.normalBias = 0.02; sun.shadow.bias = -0.0002; sun.shadow.radius = 2.2;
   sun.target.position.set(0, 0, -1); scene.add(sun, sun.target);
   const sky = new THREE.HemisphereLight(0xffffff, 0x1a1408, 1); scene.add(sky);
-  const lamp = new THREE.SpotLight(0xffc896, 0, 0, 0.5, 0.85, 0); lamp.position.set(LAMP.x - 1.2, 26, LAMP.z + 1.5); lamp.target.position.set(LAMP.x - 7, 0, LAMP.z + 7.5); lamp.castShadow = true; lamp.shadow.mapSize.set(2048, 2048); lamp.shadow.camera.near = 8; lamp.shadow.camera.far = 60; lamp.shadow.radius = 4; lamp.shadow.normalBias = 0.03; scene.add(lamp, lamp.target);
-  const gobo = new THREE.WebGLRenderTarget(512, 512, { type: THREE.HalfFloatType, depthBuffer: false }), sway = new THREE.ShaderMaterial({ depthTest: false, uniforms: { t: { value: leaves() }, time: U.uTime, wind: U.uWind, open: { value: 0 } }, vertexShader: 'varying vec2 vUv; void main(){ vUv=uv; gl_Position=vec4(position.xy,0.,1.); }',
+  const lamp = new THREE.SpotLight(0xffc896, 0, 0, 0.5, 0.85, 0); lamp.position.set(LAMP.x - 1.2, 26, LAMP.z + 1.5); lamp.target.position.set(LAMP.x - 7, 0, LAMP.z + 7.5); lamp.castShadow = true; lamp.shadow.mapSize.set(LOW ? 1024 : 2048, LOW ? 1024 : 2048); lamp.shadow.camera.near = 8; lamp.shadow.camera.far = 60; lamp.shadow.radius = 4; lamp.shadow.normalBias = 0.03; scene.add(lamp, lamp.target);
+  for (const l of [sun, sky, lamp]) l.layers.enable(2); // 물과 이슬 층에서 빛이 빠지면 three가 프레임마다 모든 재질을 다시 검사한다
+  const gobo = new THREE.WebGLRenderTarget(LOW ? 256 : 512, LOW ? 256 : 512, { type: THREE.HalfFloatType, depthBuffer: false }), sway = new THREE.ShaderMaterial({ depthTest: false, uniforms: { t: { value: leaves() }, time: U.uTime, wind: U.uWind, open: { value: 0 } }, vertexShader: 'varying vec2 vUv; void main(){ vUv=uv; gl_Position=vec4(position.xy,0.,1.); }',
     fragmentShader: `varying vec2 vUv; uniform sampler2D t; uniform float time,wind,open; void main(){ vec2 a=vec2(sin(time*.31)+.5*sin(time*.83),cos(time*.27)+.4*sin(time*.71))*.006*(.4+wind), b=vec2(cos(time*.43+1.),sin(time*.37+2.))*.009*(.4+wind);
       float k=texture2D(t,vUv*1.15+a).r*texture2D(t,vUv.yx*.8+b+.37).r*2.6; k=smoothstep(.16,.62,k); k=mix(k,.6,open); gl_FragColor=vec4(vec3(.03+.97*k),1.); }` });
   sun.map = gobo.texture; post.S.tG.value = gobo.texture; const quad = new FullScreenQuad(sway); renderer.setRenderTarget(gobo); renderer.compile(new THREE.Mesh(new THREE.PlaneGeometry(), sway), new THREE.Camera()); renderer.setRenderTarget(null); // 미리 맡겨 첫 update가 기다리지 않게

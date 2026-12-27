@@ -2,7 +2,7 @@
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { height, stand, onBridge, BRIDGE, ROCKS, mossMask, smooth } from './ground.js';
-import { U } from './shared.js';
+import { U, LOW } from './shared.js';
 import { route } from './walk.js';
 
 const V = T.Vector3, up = new V(0,1,0), { sin, cos, PI } = Math;
@@ -96,9 +96,9 @@ function skin(model) {
 }
 
 // 2관절 해석해. 발끝은 월드에 고정하고 종아리 끝에서 발목을 한 번 더 꺾는다.
-function solve(l,body) {
+function solve(l,inverse) {
   const {c,f,t,a,p} = l;
-  const tip = body.worldToLocal(l.foot.clone());
+  const tip = l.foot.clone().applyMatrix4(inverse);
   const offset = tip.clone().sub(l.home);
   c.rotation.y = clamp(-offset.z*l.side*1.6,-.45,.45);
   const hip = f.position.clone().applyQuaternion(c.quaternion).add(c.position);
@@ -119,9 +119,10 @@ function solve(l,body) {
 let smallModel;
 export async function create({scene, nest, at}) {
   const loader = new GLTFLoader();
-  const glb = nest ? (smallModel ??= loader.loadAsync('mdl/ant_small.glb')) : loader.loadAsync('mdl/ant.glb');
+  const glb = nest || LOW ? (smallModel ??= loader.loadAsync('mdl/ant_small.glb')) : loader.loadAsync('mdl/ant.glb');
   const {mesh:body,nodes:b} = skin((await glb).scene);
-  const group = new T.Group(), pos = group.position, mouth = new V();
+  if (LOW && nest) body.castShadow = false;
+  const group = new T.Group(), pos = group.position, mouth = new V(), inverse = new T.Matrix4();
   scene.add(group); group.add(body);
   const [x,z,facing=.98] = nest ?? at ?? [.6,3]; // at: 지난번에 있던 자리와 바라보던 쪽
   pos.set(x,floor(x,z),z);
@@ -199,6 +200,7 @@ export async function create({scene, nest, at}) {
     const arch=onBridge(pos.x,pos.z) ? .085*smooth(0,.46,BRIDGE.half-Math.abs(pos.x-BRIDGE.x)) : 0;
     body.position.y=arch+clamp(y,-.28,.34)+.003*sin(time*3)+(moving?.008*sin(phase*4*PI):0);
     body.updateWorldMatrix(true,false);
+    inverse.copy(body.matrixWorld).invert();
     const greeting = target && nest ? smooth(1.7,1.1,target.distanceTo(pos)) : 0;
     const look=target?clamp(angle(Math.atan2(target.x-pos.x,target.z-pos.z)-yaw),-.7,.7):.13*sin(time*1.75);
     b.Head.rotation.set(.09*sin(time*2.3)-.24*groom,look,.11*sin(time*1.3));
@@ -211,7 +213,7 @@ export async function create({scene, nest, at}) {
     for (const l of legs) {
       const save=l.foot;
       if (groom && l===legs[0]) l.foot=save.clone().lerp(body.localToWorld(new V(-.14,.22,-.48)),groom);
-      solve(l,body); l.foot=save;
+      solve(l,inverse); l.foot=save;
     }
     jaw.getWorldPosition(mouth);
   }

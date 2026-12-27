@@ -14,10 +14,13 @@ export const U = {
 const q = typeof location === 'undefined' ? new URLSearchParams() : new URLSearchParams(location.search);
 export const params = q;
 export const LOW = q.get('q') === 'low' || (typeof matchMedia !== 'undefined' && matchMedia('(pointer:coarse)').matches);
+/** 폰에서는 public/m 의 가벼운 파일을 받는다(tools/light_tex.py, light_mdl.mjs) */
+export const asset = p => (LOW ? 'm/' : '') + p;
 /** 그림 파일을 다른 스레드에서 풀어 텍스처로 만든다(그냥 올리면 첫 프레임이 그만큼 멈춘다). flip은 여기서 끝나므로 나중에 flipY를 바꿔도 소용없다 */
 export function loadTex(url, flip = true, t = new THREE.Texture()) {
   t.flipY = false;
-  return fetch(url).then(r => { if (!r.ok) throw new Error(`${url} ${r.status}`); return r.blob(); })
+  if (LOW) t.onUpdate = () => { t.onUpdate = null; t.image.close?.(); }; // 그래픽 카드에 올렸으면 메모리에서 비운다
+  return fetch(asset(url)).then(r => { if (!r.ok) throw new Error(`${url} ${r.status}`); return r.blob(); })
     .then(b => createImageBitmap(b, { imageOrientation: flip ? 'flipY' : 'from-image', premultiplyAlpha: 'none', colorSpaceConversion: 'none' }))
     .then(i => { t.image = i; t.needsUpdate = true; return t; });
 }

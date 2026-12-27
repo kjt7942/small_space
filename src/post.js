@@ -10,7 +10,7 @@ const HEAD = `varying vec2 vUv; uniform sampler2D tC,tD; uniform vec2 px,tanH; u
   float ign(vec2 p){ return fract(52.9829*fract(dot(p,vec2(.06711,.00584)))); }`;
 const target = (o = {}) => new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, depthBuffer: false, ...o });
 
-export function createPost(renderer, { samples = 4, taps = 56 } = {}) {
+export function createPost(renderer, { samples = 4, taps = 56, low = false } = {}) {
   const S = {
     tC: { value: null }, tD: { value: null }, tL: { value: null }, tB: { value: null }, tA: { value: null }, px: { value: new THREE.Vector2() }, tanH: { value: new THREE.Vector2() },
     near: { value: 0 }, far: { value: 0 }, focus: { value: 20 }, aper: { value: 1.2 }, maxR: { value: 0.006 }, asp: { value: 1 },
@@ -25,23 +25,23 @@ export function createPost(renderer, { samples = 4, taps = 56 } = {}) {
     vec3 pos(vec2 u){ vec2 n=vec2(textureSize(tD,0)); u=(floor(u*n+.25)+.5)/n; float d=dist(u); return vec3((u*2.-1.)*tanH*d,-d); }
     void main(){
       vec3 p=pos(vUv), n=normalize(cross(dFdx(p),dFdy(p))); float ig=ign(gl_FragCoord.xy), occ=0., wideOcc=0.;
-      for(int i=0;i<20;i++){ float a=(float(i)+ig)*2.39996, r=(float(i)+.5+ig*.5)/20.; r*=r;
+      for(int i=0;i<AO;i++){ float a=(float(i)+ig)*2.39996, r=(float(i)+.5+ig*.5)/float(AO); r*=r;
         vec2 o=clamp(vec2(cos(a),sin(a))*r*1.5/(-p.z*tanH),-.15,.15); vec3 q=pos(vUv+o*.5)-p; float l=length(q)+1e-4;
         occ+=max(0.,dot(q/l,n)-.1)*smoothstep(1.7,.1,l); }
-      occ=clamp(occ/20.*2.7,0.,1.);
+      occ=clamp(occ/float(AO)*2.7,0.,1.);
       // 나뭇잎 틈으로 든 빛이 공기 속에서 보이는 만큼
       float len=min(length(p),60.), s=0.; vec3 dir=p/length(p);
-      for(int i=0;i<28;i++){ float t=(float(i)+ig)/28.*len; vec3 w=dir*t; vec4 g=toGobo*vec4(w,1.); vec2 u=g.xy/g.w;
+      for(int i=0;i<RAY;i++){ float t=(float(i)+ig)/float(RAY)*len; vec3 w=dir*t; vec4 g=toGobo*vec4(w,1.); vec2 u=g.xy/g.w;
         float y=dot(toWorldY,vec4(w,1.)); if(u.x>0.&&u.x<1.&&u.y>0.&&u.y<1.) { float k=texture2D(tG,u).r; s+=k*k*exp(-max(y,0.)*.09)*smoothstep(3.,9.,t); } }
-      s*=len/28.; float ph=dot(dir,sunV); ph=.25+1.5*pow(max(ph*.5+.5,0.),5.);
-      gl_FragColor=vec4(occ,s*ph,0.,1.); }`);
+      s*=len/float(RAY); float ph=dot(dir,sunV); ph=.25+1.5*pow(max(ph*.5+.5,0.),5.);
+      gl_FragColor=vec4(occ,s*ph,0.,1.); }`, { AO: low ? 10 : 20, RAY: low ? 12 : 28 });
   const mix = mat(`uniform sampler2D tL; uniform vec3 beam,haze; uniform float hazeK;
     void main(){ float d=dist(vUv),w=0.; vec2 s=vec2(0.);
-      for(int y=-2;y<2;y++) for(int x=-2;x<2;x++){ vec2 u=vUv+(vec2(x,y)+.5)*px*2.; float k=exp(-abs(dist(u)-d)*4./(1.+d*.05))+1e-3; s+=texture2D(tL,u).rg*k; w+=k; }
+      for(int y=-NEAR;y<NEAR;y++) for(int x=-NEAR;x<NEAR;x++){ vec2 u=vUv+(vec2(x,y)+.5)*px*SPAN; float k=exp(-abs(dist(u)-d)*4./(1.+d*.05))+1e-3; s+=texture2D(tL,u).rg*k; w+=k; }
       s/=w; vec3 c=min(texture2D(tC,vUv).rgb,vec3(12.));
       c*=mix(vec3(1.),vec3(.10,.085,.07),s.x); // 틈의 어둠은 흙빛이 돈다
       c=mix(c,haze,1.-exp(-hazeK*max(0.,d-18.))); c+=beam*s.y;
-      gl_FragColor=vec4(c,1.); }`);
+      gl_FragColor=vec4(c,1.); }`, { NEAR: low ? 1 : 2, SPAN: low ? '3.' : '2.' });
   // 반 크기 색 + 부호 있는 흐림 크기. 밝은 한 점이 튀지 않게 어두운 쪽에 무게를 둔다
   const shrink = mat(`void main(){ vec4 s=vec4(0.); float w=0., m=1e9, big=0.;
       for(int i=0;i<4;i++){ vec2 u=vUv+(vec2(i&1,i>>1)-.5)*px; vec3 c=min(texture2D(tC,u).rgb,vec3(3.5)); float k=1./(1.+max(c.r,max(c.g,c.b))*.35), z=coc(dist(u)); s.rgb+=c*k; w+=k; big+=z; m=min(m,z); }
@@ -75,10 +75,10 @@ export function createPost(renderer, { samples = 4, taps = 56 } = {}) {
   const add = new THREE.ShaderMaterial({ uniforms: { tC: S.tC, k: { value: 1 } }, vertexShader: VERT, fragmentShader: 'varying vec2 vUv; uniform sampler2D tC; uniform float k; void main(){ gl_FragColor=vec4(min(texture2D(tC,vUv).rgb,vec3(12.))*k,1.); }', blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor, depthTest: false, depthWrite: false });
   const bloom = new UnrealBloomPass(new THREE.Vector2(4, 4), 0.08, 0.42, 1.4), quad = new FullScreenQuad();
   const pass = (m, to) => { quad.material = m; renderer.setRenderTarget(to); quad.render(renderer); };
-  let W = 0, H = 0;
+  let W = 0, H = 0; const size = new THREE.Vector2(1, 1);
   function resize(w, h) {
-    if (w === W && h === H) return; W = w; H = h; const a = Math.ceil(w / 2), b = Math.ceil(h / 2);
-    for (const t of [main, lit, lens, back]) t.setSize(w, h); for (const t of [light, small, wide, fill]) t.setSize(a, b); bloom.setSize(w, h);
+    if (w === W && h === H) return; W = w; H = h; size.set(w, h); const a = Math.ceil(w / 2), b = Math.ceil(h / 2);
+    for (const t of [main, lit, lens]) t.setSize(w, h); for (const t of [light, small, wide, fill]) t.setSize(a, b); if (low) { back.setSize(a, b); bloom.setSize(a, b); } else { back.setSize(w, h); bloom.setSize(w, h); }
   }
   const inv = new THREE.Matrix4();
   function feed(camera, sun) {
@@ -102,7 +102,7 @@ export function createPost(renderer, { samples = 4, taps = 56 } = {}) {
   }
   /** 멈춘 장면을 w x h로 n번 쌓아 찍는다. 렌즈 구멍의 여러 자리에서 보므로 보케, 부드러운 그림자, 계단 없는 테두리가 한꺼번에 나온다 */
   async function photo(scene, camera, sun, w, h, n = 160, tick = () => {}) {
-    const keep = [W, H], cam = camera.clone(), sum = target({ type: THREE.FloatType }), sunAt = sun.position.clone(); resize(w, h); sum.setSize(w, h);
+    const keep = [W, H], cam = camera.clone(), sum = target({ type: low ? THREE.HalfFloatType : THREE.FloatType }), sunAt = sun.position.clone(); resize(w, h); sum.setSize(w, h);
     cam.aspect = w / h; cam.updateProjectionMatrix(); const f = S.focus.value, t = Math.tan(cam.fov * Math.PI / 360), R = 0.6 * S.aper.value * S.maxR.value * 2 * f * t * cam.aspect; // 진짜 렌즈에는 또렷한 구간이 없어 구멍을 줄여 화면과 비슷하게 맞춘다
     const X = new THREE.Vector3(), Y = new THREE.Vector3(), Z = new THREE.Vector3(), at = camera.position.clone(), P8 = cam.projectionMatrix.elements[8], P9 = cam.projectionMatrix.elements[9]; camera.matrixWorld.extractBasis(X, Y, Z);
     render(scene, camera, sun); renderer.setRenderTarget(sum); renderer.clear(); const aper = S.aper.value; S.aper.value *= 1.4 / Math.sqrt(n); // 표본 사이의 틈은 작은 보케로 메운다
@@ -122,7 +122,7 @@ export function createPost(renderer, { samples = 4, taps = 56 } = {}) {
     const blob = await new Promise(r => renderer.domElement.toBlob(r, 'image/png')); renderer.setPixelRatio(pr); renderer.setSize(old.x, old.y, false); sum.dispose(); resize(...keep); renderer.shadowMap.needsUpdate = true;
     return blob;
   }
-  // 층마다 빛의 수가 달라 셰이더도 다르므로 따로 맡긴다
+  // 두 층을 그릴 때와 같은 조건으로 따로 맡긴다
   function shaders(scene, camera, how) {
     const jobs = [], bg = scene.background;
     for (const l of [0, 2]) { camera.layers.set(l); scene.background = l ? null : bg; renderer.setRenderTarget(main); jobs.push(renderer.compileAsync({ traverseVisible() {}, traverse: f => scene[how](o => o.layers.test(camera.layers) && f(o)) }, camera, scene)); }
@@ -147,5 +147,5 @@ export function createPost(renderer, { samples = 4, taps = 56 } = {}) {
   }
   /** 아직 안 보이는 것(비, 눈 따위)은 첫 화면이 뜬 뒤에 뒤에서 준비한다 */
   const warmRest = (scene, camera) => { shaders(scene, camera, 'traverse'); };
-  return { S, bloom, render, resize, photo, warm, warmRest, behind: back };
+  return { S, bloom, render, resize, photo, warm, warmRest, behind: back, size };
 }

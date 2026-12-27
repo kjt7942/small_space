@@ -26,22 +26,40 @@ function model(k, open, seed, fine) {
     // 법선은 이웃한 점의 차이로 구한다(표면 식을 꼭짓점마다 한 번만 계산)
     b.grid(P.map((row, i) => Array.from({ length: m + 1 }, (_, j) => { const n = V().crossVectors(u.subVectors(row[(j + 1) % m], row[(j + m - 1) % m]), v.subVectors(P[min(rows, i + 1)][j % m], P[max(0, i - 1)][j % m])).normalize(); return b.vert(row[j % m], n, 0.5, 0.5, color(T_(i), A(j)).toArray(), part); })));
   }
-  skin(cap, fine ? 18 : 7, true, (t, a) => { const p = pleat(a), s = noise(cos(a) * t * 9 + seed, sin(a) * t * 9 + 5);
+  skin(cap, fine ? 18 : 6, true, (t, a) => { const p = pleat(a), s = noise(cos(a) * t * 9 + seed, sin(a) * t * 9 + 5);
     c.copy(k.groove).lerp(k.rib, mix(1, step(0.15, 0.8, p), step(0.08, 0.5, t))).lerp(k.edge, 0.65 * step(0.55, 1, t) * p).lerp(k.eye, 0.95 * (1 - step(0.05, k.heart + 0.08 * s, t)));
     const fiber = noise(a * 60 + seed, t * 4), stain = step(0.62, 0.8, noise(cos(a) * t * 4 + seed * 2, sin(a) * t * 4 + 9)); c.lerp(k.eye, 0.35 * stain * k.wavy); if (k.dust && t > 0.15 && noise(cos(a) * t * 34 + seed, sin(a) * t * 34) > 0.86) c.lerp(k.under, 0.7); return c.multiplyScalar((0.80 + 0.26 * s) * (0.86 + 0.28 * fiber)); }, [0, 0.55, 0.42, 0.66]);
   // 밑면: 성긴 주름살. 하나 걸러 하나는 가장자리에만 있는 짧은 살
   const ridge = a => abs(cos(k.gills * a / 2)) ** 7, half = a => 0.5 + 0.5 * cos(k.gills * a / 2 * (k.gills % 2 ? 2 : 1));
   const under = (t, a) => { const [q, y] = cap(t, a), g = ridge(a) * mix(step(0.45, 0.65, t), 1, half(a) > 0.5 ? 1 : 0.25); return [q * 0.995, y - R * 0.035 * step(1, 0.8, t) - g * R * 0.19 * (1 - t) ** 0.6 * 1.3 * step(0.0, 0.12, t)]; };
-  skin(under, fine ? 12 : 5, false, (t, a) => c.copy(k.under).multiplyScalar(mix(0.62, 1, ridge(a)) * mix(0.7, 1, step(0, 0.35, t))), [0, 0.35, 0.4, 0.75]);
+  skin(under, fine ? 12 : 3, false, (t, a) => c.copy(k.under).multiplyScalar(mix(0.62, 1, ridge(a)) * mix(0.7, 1, step(0, 0.35, t))), [0, 0.35, 0.4, 0.75]);
   return b.build();
 }
 export function fungi(scene, mat, leafGeos, leafMat) {
   leafMat.color.setRGB(0.25, 0.29, 0.34); // 젖어 삭은 낙엽
   const all = STEMS, O = new T.Object3D(), put = (x, y, z, s, yaw, tx = 0, tz = 0) => { O.position.set(x, y, z); O.rotation.set(tx, yaw, tz); O.scale.setScalar(s); O.updateMatrix(); return O.matrix.clone(); }, V5 = LOW ? 3 : 5;
+  const batches = [];
   for (const kind in KINDS) {
     const mats = Array.from({ length: V5 }, () => []); let i = 0; for (const o of all) if (o.kind === kind) for (const [x, z, s, yaw] of o.list) mats[i++ % V5].push(put(x, height(x, z), z, s, yaw));
-    mats.forEach((q, v) => q.length && instanced(scene, model(KINDS[kind], v / (V5 - 1), 40 + v * 17 + KINDS[kind].ribs, !LOW), mat, q, { tint: (c, j) => c.setScalar(0.88 + 0.2 * noise(j * 3.7 + v, 2.2)) }));
+    mats.forEach((q, v) => {
+      if (!q.length) return;
+      const g = model(KINDS[kind], v / (V5 - 1), 40 + v * 17 + KINDS[kind].ribs, !LOW);
+      const mesh = instanced(scene, g, mat, q, { cast: !LOW, tint: (c, j) => c.setScalar(0.88 + 0.2 * noise(j * 3.7 + v, 2.2)) });
+      if (LOW) batches.push({ mesh, matrices: q, colors: mesh.instanceColor.array.slice(), bounds: q.map(m => g.boundingSphere.clone().applyMatrix4(m)) });
+    });
   }
   const r = rng(977), beds = leafGeos.map(() => []); for (const o of all) for (let i = 0; i < (LOW ? 7 : 15) * o.r; i++) { const a = r() * 6.283, d = o.r * 1.15 * Math.sqrt(r()), x = o.x + cos(a) * d, z = o.z + sin(a) * d; if (clearance(x, z) > 0.05 && height(x, z) > -0.35) beds[i % beds.length].push(put(x, stand(x, z) + 0.02 + 0.03 * r(), z, 0.3 + 0.35 * r(), r() * 6.283, (r() - 0.5) * 0.5, (r() - 0.5) * 0.5)); }
-  beds.forEach((q, i) => q.length && instanced(scene, leafGeos[i], leafMat, q, { tint: (c, j) => c.setRGB(0.62, 0.44, 0.32).multiplyScalar(0.55 + 0.5 * noise(j * 5.1, i + 0.5)) }));
+  beds.forEach((q, i) => q.length && instanced(scene, leafGeos[i], leafMat, q, { cast: !LOW, tint: (c, j) => c.setRGB(0.62, 0.44, 0.32).multiplyScalar(0.55 + 0.5 * noise(j * 5.1, i + 0.5)) }));
+  return view => {
+    for (const { mesh, matrices, colors, bounds } of batches) {
+      mesh.count = 0;
+      for (let i = 0; i < bounds.length; i++) {
+        if (!view.intersectsSphere(bounds[i])) continue;
+        mesh.setMatrixAt(mesh.count, matrices[i]);
+        mesh.instanceColor.setXYZ(mesh.count++, colors[i*3], colors[i*3+1], colors[i*3+2]);
+      }
+      mesh.visible = mesh.count > 0;
+      if (mesh.visible) mesh.instanceMatrix.needsUpdate = mesh.instanceColor.needsUpdate = true;
+    }
+  };
 }

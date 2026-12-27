@@ -59,8 +59,9 @@ export async function create({ scene: garden, camera, season: climate }) {
   // 멀어질수록 잎의 법선을 위아래로 모아 반짝임을 줄인다.
   model.traverse(m => {
     if (!m.isMesh) return;
-    const n = m.geometry.attributes.normal, v = new T.Vector3();
     const lift = [0,.27,.52][Number(m.name.at(-1))];
+    if (LOW && lift === 0) return;
+    const n = m.geometry.attributes.normal, v = new T.Vector3();
     for (let i=0;i<n.count;i++) {
       v.fromBufferAttribute(n,i);
       v.y += Math.sign(v.y)*lift;
@@ -73,13 +74,15 @@ export async function create({ scene: garden, camera, season: climate }) {
   const spacing = LOW ? .52 : .405;
   for (let i = -18; i < 18; i += spacing) for (let j = -14.9; j < 15; j += spacing) {
     const x = i+spacing*rand(), z = j+spacing*rand(), mask = mossMask(x,z);
-    if (mask < rand() || height(x,z) < -.53 || stand(x,z) > height(x,z)) continue;
+    if (mask < rand()) continue;
+    const y = height(x,z);
+    if (y < -.53 || stand(x,z) > y) continue;
     const clump = noise(x*.77,z*.77), tone = noise(x*.38+70,z*.38);
     const kind = Math.min(2, Math.floor(noise(x*.47+5,z*.47)*3));
     const margin = Math.min(mask,mossMask(x+.42,z),mossMask(x-.42,z),mossMask(x,z+.42),mossMask(x,z-.42));
     const h = (.32+.74*clump+.24*rand())*(.13+.36*mask+.51*margin)*[1,.74,.6][kind];
     const w = (1.03+.31*rand())*(.65+.35*mask)*(LOW ? 1.23 : 1);
-    obj.position.set(x,height(x,z)-.088,z);
+    obj.position.set(x,y-.088,z);
     obj.rotation.set((rand()-.5)*.56,rand()*6.283,(rand()-.5)*.56);
     obj.scale.set(w,h,w);
     obj.updateMatrix();
@@ -108,7 +111,8 @@ export async function create({ scene: garden, camera, season: climate }) {
     for (const item of patch.items) patch.bounds.union(item[2]);
     counts[patch.kind] += patch.items.length;
   }
-  const batches = counts.flatMap((count,kind)=>[0,1,2].map(level=>{
+  const batches = counts.map((count,kind)=>[0,1,2].map(level=>{
+    if (LOW && level === 0) return null;
     const geo = model.getObjectByName('moss'+kind+level).geometry;
     const mesh = new T.InstancedMesh(geo,mat,count);
     mesh.frustumCulled = false;
@@ -119,10 +123,14 @@ export async function create({ scene: garden, camera, season: climate }) {
     scene.add(mesh);
     return mesh;
   }));
-  const view = new T.Frustum(), vp = new T.Matrix4(), previous = new T.Matrix4();
+  const meshes = batches.flat().filter(Boolean);
+  const view = new T.Frustum(), vp = new T.Matrix4(), previous = new T.Matrix4(), at = new T.Vector3(), facing = new T.Quaternion();
+  let nextCull = 0;
   garden.add(scene);
-  return { dewSites, setSeason(s) { setSeason(s); previous.elements.fill(0); }, update(dt,t) {
+  return { dewSites, setSeason(s) { setSeason(s); previous.elements.fill(0); nextCull = 0; }, update(dt,t) {
     season(t);
+    if (LOW && t < nextCull && at.distanceToSquared(camera.position) < .16 && facing.angleTo(camera.quaternion) < .015) return;
+    if (LOW) { nextCull = t+.12; at.copy(camera.position); facing.copy(camera.quaternion); }
     camera.updateMatrixWorld();
     vp.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse);
     if (previous.equals(vp)) return;
@@ -131,19 +139,19 @@ export async function create({ scene: garden, camera, season: climate }) {
     // 화면 밖에서도 그림자가 안쪽으로 들어오는 가장자리만 여유를 둔다.
     for (const plane of view.planes) plane.constant += 1.1;
     cull(view);
-    for (const mesh of batches) mesh.count = 0;
+    for (const mesh of meshes) mesh.count = 0;
     for (const {bounds,kind,items} of patches.values()) {
       if (!view.intersectsSphere(bounds)) continue;
       for (const [matrix,tint,sphere] of items) {
         if (!view.intersectsSphere(sphere)) continue;
-        const d = camera.position.distanceTo(sphere.center);
-        const level = d < 9 && !LOW ? 0 : d < (LOW ? 12 : 24) ? 1 : 2;
-        const mesh = batches[kind*3+level];
+        const d = camera.position.distanceToSquared(sphere.center);
+        const level = LOW ? (d < 49 ? 1 : 2) : d < 81 ? 0 : d < 576 ? 1 : 2;
+        const mesh = batches[kind][level];
         mesh.setMatrixAt(mesh.count,matrix);
         mesh.setColorAt(mesh.count++,tint);
       }
     }
-    for (const mesh of batches) {
+    for (const mesh of meshes) {
       mesh.visible = mesh.count>0;
       mesh.instanceMatrix.needsUpdate = mesh.instanceColor.needsUpdate = true;
     }

@@ -2,10 +2,10 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { U, params, LOW, loadTex } from './shared.js';
+import { U, params, LOW, loadTex, asset } from './shared.js';
 import * as G from './ground.js';
 
-export const tex = async (name, srgb, flip) => { const t = await loadTex(`tex/${name}.webp`, flip); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 12; if (srgb) t.colorSpace = THREE.SRGBColorSpace; return t; };
+export const tex = async (name, srgb, flip) => { const t = await loadTex(`tex/${name}.webp`, flip); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = LOW ? 4 : 12; if (srgb) t.colorSpace = THREE.SRGBColorSpace; return t; };
 export const pbr = async n => { const flip = n !== 'rock', [map, normalMap, m] = await Promise.all([tex(n, true, flip), tex(n + '_n', false, flip), tex(n + '_m', false, flip)]); // 돌 GLB의 좌표는 위아래가 반대다
   return { map, normalMap, m }; };
 
@@ -48,7 +48,7 @@ function flagstone(o, low) {
 }
 
 const pictures = Promise.all(['soil', 'litter', 'moss', 'rock', 'brick', 'plaster', 'bark'].map(pbr)); // 렌더러와 하늘을 만드는 동안 미리 받아 푼다
-const GRID = { w: 46, d: 40, nx: LOW ? 300 : 640, nz: LOW ? 260 : 560, dz: -0.5 }, relief = new Promise((ok, no) => { const w = new Worker(new URL('./ground.worker.js', import.meta.url), { type: 'module' }); w.onmessage = e => { ok(e.data); w.terminate(); }; w.onerror = no; w.postMessage(GRID); });
+const GRID = { w: 46, d: 40, nx: LOW ? 200 : 640, nz: LOW ? 174 : 560, dz: -0.5 }, relief = new Promise((ok, no) => { const w = new Worker(new URL('./ground.worker.js', import.meta.url), { type: 'module' }); w.onmessage = e => { ok(e.data); w.terminate(); }; w.onerror = no; w.postMessage(GRID); });
 export async function createLand(scene, low) {
   // 땅: 가운데는 촘촘하게
   const geo = new THREE.PlaneGeometry(46, 40, GRID.nx, GRID.nz).rotateX(-Math.PI / 2), P = geo.attributes.position, { y, mask } = await relief;
@@ -77,14 +77,14 @@ export async function createLand(scene, low) {
   const land = new THREE.Mesh(geo, g); land.receiveShadow = true; scene.add(land);
 
   // 돌: 스캔한 이끼 돌
-  const rm = stone(rock, { moss, grow: 0.55, normal: 1.1 }), set = (await new GLTFLoader().loadAsync('mdl/rocks.glb')).scene, kinds = []; set.traverse(o => o.isMesh && kinds.push(o));
+  const rm = stone(rock, { moss, grow: 0.55, normal: 1.1 }), set = (await new GLTFLoader().loadAsync(asset('mdl/rocks.glb'))).scene, kinds = []; set.traverse(o => o.isMesh && kinds.push(o));
   const stones = G.ROCKS.map(o => { const k = kinds[o.id % kinds.length], m = put(scene, k.geometry, rm, o.x, G.height(o.x, o.z) - o.s * 0.16, o.z); m.scale.setScalar(o.s * 1.08); m.rotation.y = o.yaw; return m; });
 
   // 디딤돌: 쪼개진 판석을 윗면은 촘촘히, 옆면은 켜켜이 빚는다. 칠의 네 번째 값은 틈에 낀 이끼
   const sm = stone(plaster, { moss, normal: 2.2, painted: true, tint: 0xa3988a }); for (const o of G.SLABS) put(scene, flagstone(o, low), sm);
 
   // 담벼락: 오래된 벽돌을 높이 그림만큼 실제로 밀어낸다
-  const wall = new THREE.PlaneGeometry(64, 26, low ? 200 : 520, low ? 80 : 210), W = wall.attributes.position, uv = wall.attributes.uv; const img = brick.m.image, cv = new OffscreenCanvas(512, 512), cx = cv.getContext('2d'); cx.drawImage(img, 0, 0, 512, 512); const px = cx.getImageData(0, 0, 512, 512).data;
+  const wall = new THREE.PlaneGeometry(64, 26, low ? 120 : 520, low ? 50 : 210), W = wall.attributes.position, uv = wall.attributes.uv; const img = brick.m.image, cv = new OffscreenCanvas(512, 512), cx = cv.getContext('2d'); cx.drawImage(img, 0, 0, 512, 512); const px = cx.getImageData(0, 0, 512, 512).data;
   for (let i = 0; i < W.count; i++) { const u = uv.getX(i) * 64 / 13, v = uv.getY(i) * 26 / 13; uv.setXY(i, u, v); const a = ((u % 1) * 512) | 0, b = 511 - (((1 - (v % 1)) * 511) | 0); W.setZ(i, px[(b * 512 + a) * 4 + 2] / 255 * 0.55 + (G.fbm(u * 2, v * 2, 2) - 0.4) * 0.5); }
   const wm = put(scene, shade(wall), stone(brick, { moss, low: 0.9, tint: 0xb9ad9c }), 0, 12, G.WALL_Z - 0.6); wm.castShadow = false;
 

@@ -4,6 +4,7 @@ import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometr
 import { canvas, dye, surface } from './snail.js';
 import { fur } from './squirrel.js';
 import { MOVER_R, noise } from './track.js';
+import { LOW } from '../shared.js';
 
 const { PI, sin, cos, exp, abs, max, min } = Math, ss = THREE.MathUtils.smoothstep, C = h => new THREE.Color(h), V = (x, y, z) => new THREE.Vector3(x, y, z);
 let seed = 23; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647, range = (a, b) => a + (b - a) * rnd();
@@ -19,21 +20,22 @@ const seatAt = v => SEAT + 0.018 * sin(v * 2 * PI * 3 + 1) + 0.012 * sin(v * 2 *
 const nutPoint = (u, v) => { const f = u * PI, a = v * 2 * PI, w = sin(f) ** 0.86 * (1 - 0.16 * ss(1 - u, 0.45, 1)), z = sin(a), low = ss(u, seatAt(v) - 0.012, seatAt(v) + 0.012); return [cos(a) * w * 1.02 * (1 - 0.012 * low), cos(f) * 0.84 + 0.2 * exp(-((f / 0.24) ** 2)) + 0.07 * ss(u, 0.86, 1), z * w * (z > 0 ? 0.86 : 0.58) * (1 - 0.012 * low)]; };
 function chestnutKit() {
   const W = 1024, H = 512, paint = (g, shell, seat) => { g.fillStyle = shell; g.fillRect(0, 0, W, H); g.fillStyle = seat; g.beginPath(); g.moveTo(0, H); for (let x = 0; x <= W; x += 4) g.lineTo(x, seatAt(x / W) * H); g.lineTo(W, H); g.fill(); };
-  const map = canvas(W, H, g => {
+  const board = fn => LOW ? canvas(W/2, H/2, g => { g.scale(.5,.5); fn(g); }) : canvas(W, H, fn);
+  const map = board(g => {
     const l = g.createLinearGradient(0, 0, 0, SEAT * H); [[0, '#c79a68'], [0.1, '#8a4a22'], [0.22, '#6d2c12'], [0.6, '#7a3214'], [0.9, '#5a210d'], [1, '#3d1408']].forEach(q => l.addColorStop(...q)); paint(g, l, '#d8b27e');
     for (let i = 0; i < 900; i++) { const x = rnd() * W, y0 = range(0, 0.35) * H, y1 = range(0.45, 0.72) * H; g.globalAlpha = range(0.04, 0.2); g.strokeStyle = rnd() < 0.55 ? '#2c0d05' : '#c8743a'; g.lineWidth = range(0.6, 3); g.beginPath(); g.moveTo(x, y0); g.quadraticCurveTo(x + range(-8, 8), (y0 + y1) / 2, x + range(-4, 4), y1); g.stroke(); }
     for (let i = 0; i < 2600; i++) { const x = rnd() * W, y = range(seatAt(x / W) + 0.012, 1) * H; g.globalAlpha = range(0.08, 0.35); g.fillStyle = rnd() < 0.6 ? '#8f6236' : '#f3dcb0'; g.fillRect(x, y, range(1, 9), range(1, 3)); }
     g.globalAlpha = 0.9; g.strokeStyle = '#2f1006'; g.lineWidth = 5; g.beginPath(); for (let x = 0; x <= W; x += 4) g.lineTo(x, seatAt(x / W) * H); g.stroke();
   }); map.colorSpace = THREE.SRGBColorSpace;
   // R은 광택막, G는 거칠기: 껍질은 반들반들, 밑자리는 퍼석하다
-  const shine = canvas(W, H, g => { paint(g, 'rgb(255,66,0)', 'rgb(0,235,0)'); const l = g.createLinearGradient(0, 0, 0, 0.16 * H); l.addColorStop(0, 'rgb(0,220,0)'); l.addColorStop(1, 'rgba(255,66,0,0)'); g.fillStyle = l; g.fillRect(0, 0, W, 0.16 * H); });
-  const bump = canvas(W, H, g => { paint(g, '#888', '#777'); for (let i = 0; i < 500; i++) { g.globalAlpha = 0.12; g.fillStyle = rnd() < 0.5 ? '#000' : '#fff'; g.fillRect(rnd() * W, 0, range(1, 5), SEAT * H); } for (let i = 0; i < 2600; i++) { const x = rnd() * W; g.globalAlpha = 0.5; g.fillStyle = rnd() < 0.5 ? '#222' : '#eee'; g.fillRect(x, range(seatAt(x / W) + 0.01, 1) * H, range(2, 7), 2); } });
+  const shine = board(g => { paint(g, 'rgb(255,66,0)', 'rgb(0,235,0)'); const l = g.createLinearGradient(0, 0, 0, 0.16 * H); l.addColorStop(0, 'rgb(0,220,0)'); l.addColorStop(1, 'rgba(255,66,0,0)'); g.fillStyle = l; g.fillRect(0, 0, W, 0.16 * H); });
+  const bump = board(g => { paint(g, '#888', '#777'); for (let i = 0; i < 500; i++) { g.globalAlpha = 0.12; g.fillStyle = rnd() < 0.5 ? '#000' : '#fff'; g.fillRect(rnd() * W, 0, range(1, 5), SEAT * H); } for (let i = 0; i < (LOW ? 950 : 2600); i++) { const x = rnd() * W; g.globalAlpha = 0.5; g.fillStyle = rnd() < 0.5 ? '#222' : '#eee'; g.fillRect(x, range(seatAt(x / W) + 0.01, 1) * H, range(2, 7), 2); } });
   for (const t of [map, shine, bump]) t.flipY = false;
-  const nut = surface(72, 96, (u, v) => [...nutPoint(u, v), C(0xffffff), v, u]);
+  const nut = surface(LOW ? 36 : 72, LOW ? 48 : 96, (u, v) => [...nutPoint(u, v), C(0xffffff), v, u]);
   // 끝의 솜털과 마른 암술대
   const cap = surface(8, 28, (u, v) => { const [x, y, z] = nutPoint(0.012 + u * 0.1, v); return [x * 1.01, y + 0.003, z * 1.01, C(0xb98f62), u, v]; });
   const beard = Array.from({ length: 8 }, (_, i) => { const a = i / 8 * 2 * PI + range(-0.3, 0.3), s = range(0.06, 0.13), h = range(0.16, 0.26); return dye(new THREE.TubeGeometry(new THREE.CatmullRomCurve3([V(0, 0.98, 0), V(cos(a) * s * 0.4, 1.03 + h * 0.5, sin(a) * s * 0.4), V(cos(a) * s * 1.6, 1.02 + h, sin(a) * s * 1.6)]), 6, 0.011, 5), rnd() < 0.5 ? 0xd9bd8a : 0x9a7446); });
-  const fuzz = mergeGeometries([cap, fur(cap, 700, 0.075, -1, 0.5), ...beard]);
+  const fuzz = mergeGeometries([cap, fur(cap, LOW ? 220 : 700, 0.075, -1, 0.5), ...beard]);
 
   // 밤송이: 네 갈래로 벌어진 껍질, 보송한 안쪽, 가시, 안에 든 밤 두 톨
   const rim = v => 0.31 + 0.075 * cos(v * 2 * PI * 4), wall = (u, v, r) => { const f = (rim(v) + u * (1 - rim(v))) * PI, a = -v * 2 * PI, open = 1 + 0.1 * exp(-u * 7); return [sin(f) * cos(a) * r * open, cos(f) * r, sin(f) * sin(a) * r * open]; };
@@ -46,7 +48,7 @@ function chestnutKit() {
     g.setAttribute('color', new THREE.BufferAttribute(col, 3)); spines.push(g.applyMatrix4(new THREE.Matrix4().compose(d.multiplyScalar(0.71), new THREE.Quaternion().setFromUnitVectors(up, lean), V(1, h, 1))));
   }
   return mergeGeometries([husk, lining, edge, ...spines]); };
-  const burr = burrGeo(40, 72, 5600, 0.0085), inner = [-1, 1].map(s => nut.clone().scale(0.5, 0.56, 0.5).rotateX(s > 0 ? 0 : PI).rotateX(s > 0 ? 0 : -PI).rotateY(s > 0 ? 0 : PI).rotateX(s * 0.16).translate(0, 0.2, s * 0.24));
+  const burr = LOW ? burrGeo(23, 44, 2050, 0.012) : burrGeo(40, 72, 5600, 0.0085), inner = [-1, 1].map(s => nut.clone().scale(0.5, 0.56, 0.5).rotateX(s > 0 ? 0 : PI).rotateX(s > 0 ? 0 : -PI).rotateY(s > 0 ? 0 : PI).rotateX(s * 0.16).translate(0, 0.2, s * 0.24));
   return {
     shell: new THREE.MeshPhysicalMaterial({ map, roughnessMap: shine, clearcoatMap: shine, bumpMap: bump, bumpScale: 1.1, roughness: 1, clearcoat: 1, clearcoatRoughness: 0.12 }), dry: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85, side: THREE.DoubleSide }),
     burrGeo, small: (nu, nv) => surface(nu, nv, (u, v) => [...nutPoint(u, v), C(0xffffff), v, u]), nut, fuzz, nutLift: lifts([nut]), burr, inner: mergeGeometries(inner), burrLift: lifts([burr]),

@@ -10,7 +10,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { brookFish } from './fish.js';
 import { ripple } from './water.js';
 import { height, normal, smooth, PATH, TRAIL, rng } from './ground.js';
-import { U } from './shared.js';
+import { U, LOW } from './shared.js';
 import { create as createAnt } from './ant.js';
 
 const V=T.Vector3, {sin,cos,PI,sqrt}=Math, up=new V(0,1,0);
@@ -143,8 +143,9 @@ function daisies(scene) {
   return flowers;
 }
 
-function visitors(scene,list,flowers) {
+function* visitors(scene,list,flowers) {
   const air=new T.Group(); scene.add(air);
+  if(LOW) air.visible=false;
   const pond=new T.Group(); air.add(pond);
   pond.position.set(-5.9,1.35,-2.9); // 다리 위에서 물속이 가리지 않게 상류 쪽에서 맴돈다
   const fly=dragonflies(pond,[{x:0,y:0,z:0,s:0,sit:false}],false);
@@ -154,7 +155,9 @@ function visitors(scene,list,flowers) {
   const [dragon,membrane]=pond.children;
   function cutout(mat) { mat.transparent=false; mat.depthWrite=true; mat.alphaTest=.09; mat.color?.multiplyScalar(.55); }
   cutout(membrane.material);
-  const animals=['배추흰나비','호랑나비','남방부전나비',null].map((name,i)=>{
+  if(LOW) yield;
+  const animals=[];
+  for(const [i,name] of ['배추흰나비','호랑나비','남방부전나비',null].entries()) {
     const root=new T.Group(); air.add(root);
     let flap;
     if(name) {
@@ -162,7 +165,8 @@ function visitors(scene,list,flowers) {
       // 앉으면 날개를 천천히 접었다 편다
       flap=(t,k)=>{const rest=.95+.42*sin(t*.8+i*2),fly=.32+.95*sin(t*beat); model.flap(rest+(fly-rest)*k,rest*.93+(.25+.8*sin(t*beat-.45)-rest*.93)*k);};
     } else {
-      const body=draw(root,beeBody(true),0xffffff,.55); body.material.vertexColors=true;
+      const body=draw(root,beeBody(!LOW),0xffffff,.55); body.material.vertexColors=true;
+      if(LOW) body.castShadow=false;
       const [g,mat]=beeWings(); cutout(mat);
       const wings=new T.Mesh(g,mat); root.add(wings);
       root.scale.setScalar(2.4);
@@ -170,7 +174,7 @@ function visitors(scene,list,flowers) {
     }
     let phase=i+.15*i;
     list.push({name:name??'꿀벌',pos:root.position,get r(){return air.visible ? .66 : 0},poke(){phase=Math.max(phase,Math.floor(phase)+.36)}});
-    return (dt,t)=>{
+    animals.push((dt,t)=>{
       phase+=dt/8; // 박자가 같아야 한 꽃에 둘이 앉지 않는다
       const j=Math.floor(phase), f=smooth(.33,1,phase-j), k=sin(PI*f);
       const a=flowers[j%flowers.length], b=flowers[(j+1)%flowers.length];
@@ -179,8 +183,9 @@ function visitors(scene,list,flowers) {
       if(!name)root.position.z+=.3*(1-k); // 벌은 꽃 가장자리에 앉아 나비와 겹치지 않는다
       root.rotation.y=Math.atan2(b.x-a.x,b.z-a.z)+(name?PI:0);
       flap(t,smooth(0,.25,k));
-    };
-  });
+    });
+    if(LOW) yield;
+  }
   return (dt,t,season)=>{
     air.visible=season!=='winter' && U.uSnow.value<=.05 && U.uSunColor.value.r>.85;
     if(!air.visible)return;
@@ -229,9 +234,18 @@ export async function create(ctx) {
       ant.update(dt,t);
     });
   }
-  const fish=brookFish(ctx.scene,ripple);
+  const fish=brookFish(ctx.scene,ripple,ctx.camera);
   updates.push((dt,t)=>fish.update(dt,t));
-  const flowers=daisies(ctx.scene); let flight;
-  const api={fish:fish.school,frog:frog.me,get list(){return list.filter(o=>o.r>0)},season:ctx.season,update(dt,t){dt=Math.max(0,dt); for(const fn of updates)fn(dt,t); if(api.season!=='winter')flight??=visitors(ctx.scene,list,flowers); flight?.(dt,t,api.season)}};
+  const flowers=daisies(ctx.scene); let flight, making;
+  const api={fish:fish.school,frog:frog.me,get list(){return list.filter(o=>o.r>0)},season:ctx.season,update(dt,t){
+    dt=Math.max(0,dt);
+    for(const fn of updates)fn(dt,t);
+    if(!flight && api.season!=='winter' && (!LOW || !document.getElementById('wait'))) {
+      making??=visitors(ctx.scene,list,flowers);
+      const result=making.next();
+      if(result.done) { flight=result.value; making=null; }
+    }
+    flight?.(dt,t,api.season);
+  }};
   return api;
 }

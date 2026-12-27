@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { dye, loft, surface } from './snail.js';
 import { MOVER_R, noise } from './track.js';
+import { LOW } from '../shared.js';
 
 const { PI, sin, cos, exp, abs, max } = Math, ss = THREE.MathUtils.smoothstep, C = h => new THREE.Color(h);
 let seed = 11; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
@@ -80,14 +81,16 @@ let kit; function make() {
 const add = (to, geo, mat) => { const m = new THREE.Mesh(geo, mat); m.castShadow = m.receiveShadow = true; to.add(m); return m; };
 
 // 긴 축을 길 방향으로 눕혀 동글동글 굴러가는 도토리
-export function acorn() {
-  kit ??= make(); const g = new THREE.Group(), axis = new THREE.Group(), roll = new THREE.Group(), r = MOVER_R.acorn;
+let littleNut;
+export function acorn(light = LOW) {
+  const k = light ? (littleNut ??= { nut: nutGeometry(24,32), cup: cupGeometry(32,78), nutM: nutMat(), cupM: cupMat() }) : (kit ??= make());
+  const g = new THREE.Group(), axis = new THREE.Group(), roll = new THREE.Group(), r = MOVER_R.acorn;
   axis.position.y = r; axis.rotation.set(0.06, 0.32, 0); g.add(axis); axis.add(roll); // 살짝 비껴 놓아 깍정이와 끝이 함께 보인다
-  for (const [geo, mat, k] of [[kit.nut, kit.nutM, 0.96], [kit.cup, kit.cupM, 1]]) { const m = add(roll, geo, mat); m.rotation.x = PI / 2; m.scale.setScalar(r * k); m.position.z = r * 0.55; }
+  for (const [geo, mat, scale] of [[k.nut, k.nutM, 0.96], [k.cup, k.cupM, 1]]) { const m = add(roll, geo, mat); m.rotation.x = PI / 2; m.scale.setScalar(r * scale); m.position.z = r * 0.55; }
   return { g, tick(t, side = t * 0.5) { roll.rotation.z = -side / r; } };
 }
 export function squirrel() {
-  const nut = acorn(), k = kit, g = nut.g, me = new THREE.Group(), pivot = (x, y, z = 0, to = me) => { const o = new THREE.Group(); o.position.set(x, y, z); to.add(o); return o; };
+  const nut = acorn(false), k = kit, g = nut.g, me = new THREE.Group(), pivot = (x, y, z = 0, to = me) => { const o = new THREE.Group(); o.position.set(x, y, z); to.add(o); return o; };
   const hair = [], coat = (to, name) => { add(to, k[name], k.coat); const h = add(to, k[`${name}Fur`], k.coat); h.castShadow = false; hair.push(h); };
   me.position.x = -REACH - 0.02; g.add(me); const trunk = pivot(0, 0); coat(trunk, 'body');
   const head = pivot(...NECK, 0, trunk), tail = pivot(...TAIL, 0, trunk), legs = [-1, 1].map(s => pivot(...HIP, s * 0.25)); coat(head, 'head'); add(head, k.face, k.gloss); coat(tail, 'tail'); for (const l of legs) coat(l, 'leg');

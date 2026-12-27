@@ -1,6 +1,7 @@
 // 정원의 소리. Web Audio + HRTF 공간음향, 잡음 기반 물방울·바람·풀벌레, 이음매 교차 페이드.
 import * as THREE from 'three';
 import * as G from './ground.js';
+import { LOW } from './shared.js';
 
 const BASE = `${import.meta.env?.BASE_URL || ''}snd/`;
 const MANIFEST = {
@@ -174,7 +175,7 @@ export async function create(ctx = {}) {
     if (!ac) {
       const AC = window.AudioContext || window.webkitAudioContext;
       if (!AC) return;
-      ac = new AC();
+      ac = new AC(LOW ? { sampleRate: 24000 } : {}); // 소리 원본이 24kHz라 폰에서는 그대로 풀어 메모리를 절반만 쓴다
       master = ac.createGain();
       master.gain.value = 0;
       master.connect(ac.destination);

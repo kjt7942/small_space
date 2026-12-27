@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { height, lines, rng, smooth, BRIDGE, WATER_Y } from './ground.js';
+import { LOW } from './shared.js';
 
 const { sin, cos, PI, hypot, atan2, max, min, exp } = Math, wrap = a => atan2(sin(a), cos(a));
 const deep = -0.7; // 바닥이 이보다 높은 곳으로는 가지 않는다
@@ -9,8 +10,8 @@ const START = [2.4, -4, 7, -9, 5]; // 무리마다 처음 있는 곳
 const middle = z => lines.brook.reduce((a, b) => Math.abs(b[1] - z) < Math.abs(a[1] - z) ? b : a)[0];
 
 /** 헤엄만 셈한다(그림과 무관). events.rise(x,z): 물낯을 톡 건드림 */
-export function swim(n = 27, seed = 5) {
-  const r = rng(seed), fish = Array.from({ length: n }, (_, i) => { const g = i % 5, z = START[g] + r() * 1.6 - 0.8; return { x: middle(z) + (r() - 0.5) * 0.7, z, y: -0.72, yaw: PI + r() - 0.5, v: 0.2, kick: r() * 2, beat: r() * 9, amp: 0.3, turn: 0, g, kind: (i / 3 | 0) % 9, size: 0.92 + 0.16 * r(), lane: r(), way: r() * 9, rise: 0, fear: 0, i }; }); for (const f of fish) { f.size *= KINDS[f.kind].size; f.tall = { bitterling: 0.19, dame: 0.16 }[KINDS[f.kind].shape] ?? 0.13; }
+export function swim(n = 27, seed = 5, perKind = 3) {
+  const r = rng(seed), fish = Array.from({ length: n }, (_, i) => { const g = i % 5, z = START[g] + r() * 1.6 - 0.8; return { x: middle(z) + (r() - 0.5) * 0.7, z, y: -0.72, yaw: PI + r() - 0.5, v: 0.2, kick: r() * 2, beat: r() * 9, amp: 0.3, turn: 0, g, kind: (i / perKind | 0) % 9, size: 0.92 + 0.16 * r(), lane: r(), way: r() * 9, rise: 0, fear: 0, i }; }); for (const f of fish) { f.size *= KINDS[f.kind].size; f.tall = { bitterling: 0.19, dame: 0.16 }[KINDS[f.kind].shape] ?? 0.13; }
   const packs = START.map((z, i) => ({ z, to: z, wait: r() * 3, down: i % 2 > 0 })); let game = null, nextGame = 2, nextRise = 3;
   const api = { fish, scare(x, z, reach = 2) { for (const f of fish) { const d = hypot(f.x - x, f.z - z); if (d < reach) { f.fear = 1.1 - 0.4 * d / reach; f.yaw += wrap(atan2(f.x - x, f.z - z) - f.yaw) * 0.55; f.v = 2.6 - d * 0.5; } } },
     step(dt, t, rise) {
@@ -24,15 +25,15 @@ export function swim(n = 27, seed = 5) {
       for (const f of fish) {
         const cz = packs[f.g].z + (f.lane - 0.5) * 1.8, cx = packs[f.g].x, chase = game?.a === f, run = game?.b === f; let ax = 0.16 * sin(t * 0.7 + f.way), az = -0.24 + 0.1 * sin(t * 0.53 + f.way * 2); // 물 흐르는 쪽(+z)을 거슬러 선다
         const hx = cx - f.x, hz = cz - f.z, hd = hypot(hx, hz); if (hd > 0.6) { ax += hx * 0.6; az += hz * 0.6; }
-        for (const o of fish) if (o !== f) { const dx = f.x - o.x, dz = f.z - o.z, d = hypot(dx, dz) || 0.01; if (d < 0.26) { ax += dx / d * (0.26 - d) * 5; az += dz / d * (0.26 - d) * 5; } else if (d < 1) { ax += sin(o.yaw) * 0.03; az += cos(o.yaw) * 0.03; } }
+        for (const o of fish) if (o !== f) { const dx = f.x - o.x, dz = f.z - o.z; if (LOW && dx * dx + dz * dz >= 1) continue; const d = hypot(dx, dz) || 0.01; if (d < 0.26) { ax += dx / d * (0.26 - d) * 5; az += dz / d * (0.26 - d) * 5; } else if (d < 1) { ax += sin(o.yaw) * 0.03; az += cos(o.yaw) * 0.03; } }
         if (chase) { ax += (game.b.x - f.x) * 3; az += (game.b.z - f.z) * 3; } if (run) { ax += cos(t * 2.2) * 0.9; az += sin(t * 2.2) * 0.9; }
         const ahead = 0.3 + f.v * 0.3, wall = smooth(deep - 0.12, deep + 0.05, height(f.x + sin(f.yaw) * ahead, f.z + cos(f.yaw) * ahead)); if (wall) { ax += (middle(f.z) - f.x) * 3 * wall; az += (cz - f.z) * 0.8 * wall; }
         f.fear = max(0, f.fear - dt); const hot = f.fear > 0 || chase || run, turn = wrap(atan2(ax, az) - f.yaw), rate = f.fear > 0 ? (wall ? 9 : 1.5) : hot ? 6 : 2.6, dy = max(-rate, min(rate, turn * 4)) * dt;
         f.yaw = wrap(f.yaw + dy); f.turn += (dy / max(dt, 1e-3) * 0.09 - f.turn) * min(1, dt * 10);
         if ((f.kick -= dt) < 0) { f.kick = hot ? 0.25 : 0.7 + r() * 1.7; f.v = max(f.v, (hot ? 1.25 : hd > 1 ? 1 : 0.32) * (0.8 + 0.4 * r())); f.amp = 1; } // 톡 차고
         f.v += (0.07 - f.v) * (1 - exp(-dt * (f.fear > 0 ? 0.9 : 1.5))); f.amp += ((f.fear > 0 ? 1.2 : 0.26) - f.amp) * (1 - exp(-dt * 3)); f.beat += dt * (6 + 17 * min(1.3, f.v + f.amp * 0.35)); // 미끄러진다
-        const x = f.x + sin(f.yaw) * f.v * dt, z = f.z + cos(f.yaw) * f.v * dt; if (height(x, z) < deep) { f.x = x; f.z = z; } else { f.v *= 0.5; f.yaw += wrap(atan2(middle(f.z) - f.x, cz - f.z) - f.yaw) * min(1, dt * 8); }
-        const bed = height(f.x, f.z) + f.tall * f.size + 0.01, roof = WATER_Y - f.tall * f.size; let y = bed + (roof - bed) * (0.45 + 0.5 * f.lane); if (f.rise > 0) { f.rise -= dt; y = roof + 0.02; if (f.rise < 0.5) { f.rise = 0; rise?.(f.x, f.z); } } f.climb = y - f.y; f.y += f.climb * min(1, dt * 2.6); f.y = max(bed, f.y);
+        const x = f.x + sin(f.yaw) * f.v * dt, z = f.z + cos(f.yaw) * f.v * dt, bottom = height(x, z); if (bottom < deep) { f.x = x; f.z = z; } else { f.v *= 0.5; f.yaw += wrap(atan2(middle(f.z) - f.x, cz - f.z) - f.yaw) * min(1, dt * 8); }
+        const bed = (bottom < deep ? bottom : height(f.x, f.z)) + f.tall * f.size + 0.01, roof = WATER_Y - f.tall * f.size; let y = bed + (roof - bed) * (0.45 + 0.5 * f.lane); if (f.rise > 0) { f.rise -= dt; y = roof + 0.02; if (f.rise < 0.5) { f.rise = 0; rise?.(f.x, f.z); } } f.climb = y - f.y; f.y += f.climb * min(1, dt * 2.6); f.y = max(bed, f.y);
       }
     } };
   return api;
@@ -71,7 +72,7 @@ const HUE_F = grid(['7c7658 6e6840 6a6438 6c683c 6e6a40 706c42 706c3e 726c3a 746
   'b4a880 ccc090 cca030 b8ac88 b8b2a0 b8ae9c b8a888 b09c68 ac9450 a89048', 'b8a870 ccb878 d4a028 c4ac70 c4bca8 c4b8a8 c0b0a0 b8a688 b49c6c ac9858', 'b8a468 c8aa58 d09c28 cca844 c8b890 c8b8a4 c4b0a0 bca890 b4a078 ac9860', 'b49c5c c09c40 c89428 cca038 c8b070 c8b498 c0aa90 b8a284 b09a70 a89258']);
 /** 색판을 매끄러운 곡면으로 이어 한 장으로 편다. dim은 등을 얼마나 어둡게 할지 */
 function wash(hue, dim) {
-  const w = 256, h = 128, c = document.createElement('canvas'); c.width = w; c.height = h; const g = c.getContext('2d'), im = g.createImageData(w, h), at = (a, i) => a[max(0, min(a.length - 1, i))], cr = (a, b, c, d, t) => b + 0.5 * t * (c - a + t * (2 * a - 5 * b + 4 * c - d + t * (3 * (b - c) + d - a)));
+  const w = LOW ? 128 : 256, h = w/2, c = document.createElement('canvas'); c.width = w; c.height = h; const g = c.getContext('2d'), im = g.createImageData(w, h), at = (a, i) => a[max(0, min(a.length - 1, i))], cr = (a, b, c, d, t) => b + 0.5 * t * (c - a + t * (2 * a - 5 * b + 4 * c - d + t * (3 * (b - c) + d - a)));
   for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const u = x / (w - 1) * (hue[0].length - 1), v = y / (h - 1) * (hue.length - 1), i = Math.floor(u), j = Math.floor(v); for (let n = 0; n < 3; n++) { const row = k => { const q = at(hue, k); return cr(at(q, i - 1)[n], at(q, i)[n], at(q, i + 1)[n], at(q, i + 2)[n], u - i); }, z = cr(row(j - 1), row(j), row(j + 1), row(j + 2), v - j); im.data[(y * w + x) * 4 + n] = z * (dim + (1 - dim) * smooth(0, 0.3, y / h)); } im.data[(y * w + x) * 4 + 3] = 255; }
   g.putImageData(im, 0, 0); return c;
 }
@@ -142,8 +143,8 @@ export const KINDS = [
     art(g) { glow(g, 1130, 560, 120, 150, '40,32,30', 0.7); }, face(g, r) { gleam(g, r, 1000, 330, 700, 200, ['255,232,150', '190,230,210'], 0.5); gleam(g, r, 900, 600, 520, 130, ['255,255,250', '230,236,255'], 0.6); pearl(g, r, 0.30); },
     fins(g, r) { inFan(g, 'tail', (a, b, y0, y1) => { glow(g, (a + b) / 2, y1 - 160, 420, 330, '255,176,50', 0.65); for (let i = 0; i < 60; i++) speck(g, a + (b - a) * r(), y0 + 120 + (y1 - y0) * r(), 5 + 6 * r(), 'rgba(24,22,30,.7)', 1.3 + r()); }); } },
 ];
-const sheet = (w, h) => { const c = document.createElement('canvas'); c.width = w; c.height = h; const g = c.getContext('2d'); g.scale(w / W, h / H); return [c, g]; };
-const scales = (rows, f) => { const dy = SKIN / rows, dx = 440 / rows, n = 1600 / dx | 0; for (let i = n; i >= 0; i--) for (let j = 0; j <= rows; j++) f(470 + (i + j % 2 / 2) * dx, 6 + j * dy, dx * 0.9, dy * 0.66); }; // 앞 비늘이 뒤 비늘을 덮도록 꼬리부터 얹는다
+const sheet = (w, h) => { const c = document.createElement('canvas'); c.width = LOW ? w/2 : w; c.height = LOW ? h/2 : h; const g = c.getContext('2d'); g.scale(c.width / W, c.height / H); return [c, g]; };
+const scales = (rows, f) => { if (LOW) rows = Math.ceil(rows * 0.65); const dy = SKIN / rows, dx = 440 / rows, n = 1600 / dx | 0; for (let i = n; i >= 0; i--) for (let j = 0; j <= rows; j++) f(470 + (i + j % 2 / 2) * dx, 6 + j * dy, dx * 0.9, dy * 0.66); }; // 앞 비늘이 뒤 비늘을 덮도록 꼬리부터 얹는다
 const oval = (g, x, y, a, b) => { g.beginPath(); g.ellipse(x, y, a, b, 0, 0, 7); g.fill(); }, lid = (g, x, s, w) => { g.strokeStyle = s; g.lineWidth = w; g.beginPath(); g.ellipse(x, 430, 158, 236, 0, -1.15, 1.25); g.stroke(); };
 /** 비늘과 아가미뚜껑의 요철. 비늘 줄 수가 같은 품종끼리 함께 쓴다 */
 function relief(rows) {
@@ -173,6 +174,7 @@ function paint(kind, seed) {
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; return t;
 }
 function mesh(nu, nv, at, soft = () => 0) { // at(u,v) = [x,y,z, 그림x,그림y], soft = 물살에 나풀대는 정도. 10을 넘으면 노처럼 젓는 가슴지느러미
+  if (LOW) { nu = Math.ceil(nu/2); nv = Math.ceil(nv/2); }
   const p = [], q = [], w = [], id = []; for (let i = 0; i <= nu; i++) for (let j = 0; j <= nv; j++) { const [x, y, z, a, b] = at(i / nu, j / nv); p.push(x, y, z); q.push(...uv(a, b)); w.push(soft(i / nu, j / nv)); if (i && j) { const k = p.length / 3 - 1, o = k - nv - 1; id.push(o - 1, k - 1, o, o, k - 1, k); } }
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(q, 2)); g.setAttribute('soft', new THREE.Float32BufferAttribute(w, 1)); g.setIndex(id); g.computeVertexNormals(); return g;
 }
@@ -187,7 +189,7 @@ function body(o) {
   for (const s of [-1, 1]) {
     parts.push(mesh(10, 6, (k, v) => { const q = (k - 0.5) * (0.2 + 1.1 * v ** 0.7), l = 0.1 * v; return [s * (ax * 0.93 + l * cos(q) * 0.6), ay - l * 0.32 + 0.01 * sin(PI * v) + (0.5 - k) * 0.022 * (1 - v), 0.5 - arm - l * 0.6 - l * sin(q) * 0.85, cell('arm', k), fy(v)]; }, (k, v) => s * (10 + 1.5 * v)));
     parts.push(mesh(8, 6, (k, v) => [s * (0.018 + 0.028 * v), low(0.46 * L) + 0.008 - 0.05 * v, 0.5 - 0.46 * L - 0.055 * v - k * (0.02 + 0.03 * v), cell('belly', k), fy(v)], (k, v) => v * v));
-    const [R, y] = o.eye, u = 0.12 * L, e = new THREE.SphereGeometry(R, 22, 16), p = e.attributes.position, q = e.attributes.uv; for (let i = 0; i < p.count; i++) { const a = min(118, Math.acos(max(-1, min(1, p.getX(i) * s / R))) / (PI / 2) * 104), l = hypot(p.getY(i), p.getZ(i)) || 1; q.setXY(i, ...uv(EYE[0] + p.getZ(i) / l * a, EYE[1] - p.getY(i) / l * a)); }
+    const [R, y] = o.eye, u = 0.12 * L, e = new THREE.SphereGeometry(R, LOW ? 12 : 22, LOW ? 8 : 16), p = e.attributes.position, q = e.attributes.uv; for (let i = 0; i < p.count; i++) { const a = min(118, Math.acos(max(-1, min(1, p.getX(i) * s / R))) / (PI / 2) * 104), l = hypot(p.getY(i), p.getZ(i)) || 1; q.setXY(i, ...uv(EYE[0] + p.getZ(i) / l * a, EYE[1] - p.getY(i) / l * a)); }
     e.scale(0.55, 1, 1).rotateZ(s * 0.12).translate(s * (wide(u) - R * 0.2), y, 0.5 - u); e.setAttribute('soft', new THREE.Float32BufferAttribute(new Float32Array(p.count), 1)); parts.push(e);
   }
   return mergeGeometries(parts);
@@ -198,16 +200,29 @@ const wiggle = sh => { sh.vertexShader = BEND + sh.vertexShader.replace('#includ
     else transformed.x+=s*.014*sin(move.x*.9+position.z*17.+position.y*13.); transformed.x+=bend(position.z).x; }`); };
 
 /** 물속에 떼를 풀어 놓는다. ripple(x,z,세기) */
-export function brookFish(scene, ripple) {
-  const school = swim(), bumps = {}, forms = {}, depth = new THREE.MeshDepthMaterial({ side: THREE.DoubleSide }); depth.onBeforeCompile = wiggle;
+export function brookFish(scene, ripple, camera) {
+  const school = LOW ? swim(18, 5, 2) : swim(), bumps = {}, forms = {}, depth = new THREE.MeshDepthMaterial({ side: THREE.DoubleSide }); depth.onBeforeCompile = wiggle;
   const groups = KINDS.map((kind, i) => {
     const mine = school.fish.filter(f => f.kind === i), geo = (forms[kind.shape] ??= body(SHAPE[kind.shape])).clone(), move = new THREE.InstancedBufferAttribute(new Float32Array(mine.length * 3), 3); move.setUsage(THREE.DynamicDrawUsage); geo.setAttribute('move', move);
     const mat = new THREE.MeshPhysicalMaterial({ map: paint(kind, 77 + i * 13), bumpMap: bumps[SHAPE[kind.shape].rows] ??= relief(SHAPE[kind.shape].rows), bumpScale: 0.7, roughness: 0.36, metalness: 0, iridescence: kind.sheen ?? 0.2, iridescenceIOR: 1.38, iridescenceThicknessMaximum: 420, clearcoat: 0.2, clearcoatRoughness: 0.24, side: THREE.DoubleSide, forceSinglePass: true, transparent: true, envMapIntensity: 1.25 }); mat.onBeforeCompile = wiggle;
-    const m = new THREE.InstancedMesh(geo, mat, mine.length); m.name = kind.name; m.castShadow = m.receiveShadow = true; m.frustumCulled = false; m.customDepthMaterial = depth; scene.add(m); return { m, mine, move };
+    const m = new THREE.InstancedMesh(geo, mat, mine.length); m.name = kind.name; m.castShadow = !LOW; m.receiveShadow = true; m.frustumCulled = false; m.customDepthMaterial = depth; scene.add(m); return { m, mine, move };
   });
   const M = new THREE.Matrix4(), Q = new THREE.Quaternion(), E = new THREE.Euler(), P = new THREE.Vector3(), S = new THREE.Vector3();
+  const view = LOW && camera ? new THREE.Frustum() : null, bounds = new THREE.Sphere(P, 1.25);
+  const rise = (x, z) => ripple(x, z, 0.35);
   return { school, update(dt, t) {
-    if (dt) school.step(dt, t, (x, z) => ripple(x, z, 0.35));
-    for (const { m, mine, move } of groups) { mine.forEach((f, i) => { m.setMatrixAt(i, M.compose(P.set(f.x, f.y, f.z), Q.setFromEuler(E.set(max(-0.5, min(0.5, -(f.climb ?? 0) * 1.6)), f.yaw, -f.turn * 0.5 + 0.2 * sin(t * 0.6 + f.way), 'YXZ')), S.setScalar(f.size))); move.setXYZ(i, f.beat, f.amp, f.turn); }); m.instanceMatrix.needsUpdate = move.needsUpdate = true; } // 이따금 몸을 기울여 옆구리를 반짝인다
+    if (dt) school.step(dt, t, rise);
+    if (view) view.setFromProjectionMatrix(M.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
+    for (const { m, mine, move } of groups) {
+      let i = 0;
+      for (const f of mine) {
+        P.set(f.x, f.y, f.z);
+        if (view && !view.intersectsSphere(bounds)) continue;
+        m.setMatrixAt(i, M.compose(P, Q.setFromEuler(E.set(max(-0.5, min(0.5, -(f.climb ?? 0) * 1.6)), f.yaw, -f.turn * 0.5 + 0.2 * sin(t * 0.6 + f.way), 'YXZ')), S.setScalar(f.size)));
+        move.setXYZ(i++, f.beat, f.amp, f.turn);
+      }
+      if (view) { m.count = i; m.visible = i > 0; }
+      if (i) m.instanceMatrix.needsUpdate = move.needsUpdate = true;
+    }
   } };
 }

@@ -1,6 +1,6 @@
 ﻿import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
-import { U, params } from './shared.js';
+import { U, params, asset } from './shared.js';
 import { TOY, height } from './ground.js';
 
 // 붕붕 원본의 차종별 캐빈 치수. 앞면, 기울기, 지붕, 반폭, 창턱 순서.
@@ -56,7 +56,7 @@ export async function createToy(scene,moss) {
   const ids=['classic','cub','mini',...Object.keys(styles)];
   const day=Math.floor((Date.now()/36e5+9)/24), pick=params.get('car');
   const id=ids.includes(pick)?pick:ids[day%ids.length];
-  const car=(await new GLTFLoader().loadAsync(`mdl/cars/${id}.glb`)).scene;
+  const car=(await new GLTFLoader().loadAsync(asset(`mdl/cars/${id}.glb`))).scene;
   // 원본 게임의 별도 짐 오브젝트는 차량 밑 원점에 겹쳐 있으므로 표시하지 않는다.
   for(const cargo of car.children.slice(1))cargo.visible=false;
   const toy=new THREE.Group(), box=new THREE.Box3().setFromObject(car.children[0],true);
@@ -81,7 +81,7 @@ export async function createToy(scene,moss) {
     o.receiveShadow=true; o.castShadow=!m.transparent;
     if(m.transparent)return;
     // cub의 유리는 처음부터 별도 패널이다. 나머지 모델은 유리와 같은 분할 수의 바깥 껍질만 깎는다.
-    const cabin=id!=='cub' && o.parent===hull && p.count===(styles[id]?2664:4704) && bounds.min.y>.9 && bounds.max.y>1.5;
+    const cabin=id!=='cub' && o.parent===hull && (o.geometry.userData.points??p.count)===(styles[id]?2664:4704) && bounds.min.y>.9 && bounds.max.y>1.5;
     if(cabin)o.castShadow=false;
     if(m.emissive?.g>.35 && m.emissive.r>.4 && bounds.min.z<-.5) {
       m.emissive.set(0xffd697); m.emissiveIntensity=0; lamps.push(o);

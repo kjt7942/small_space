@@ -2,10 +2,12 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { height } from './track.js';
+import { LOW } from '../shared.js';
 
 const { PI, sin, cos, exp, min, max } = Math, ss = THREE.MathUtils.smoothstep, uT = { value: 0 };
 let seed = 7; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
 export const canvas = (w, h, paint) => { const c = document.createElement('canvas'); c.width = w; c.height = h; paint(c.getContext('2d'), w, h); const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 8; return t; };
+const shellCanvas = (w, h, paint) => LOW ? canvas(w/2, h/2, g => { g.scale(.5,.5); paint(g, w, h); }) : canvas(w, h, paint);
 
 // (nu+1)×(nv+1) 격자 곡면. at(u, v)는 [x, y, z, 색, 텍스처 u, 텍스처 v]
 export function surface(nu, nv, at) {
@@ -33,7 +35,7 @@ const TURNS = 3.6, R = 0.53, W = 0.55;
 function shellGeo() {
   const pale = new THREE.Color(0xffffff);
   const cap = new THREE.SphereGeometry(1, 24, 16), uv = cap.attributes.uv; cap.scale(0.1, 0.1, 0.425); cap.setAttribute('color', new THREE.BufferAttribute(new Float32Array(uv.count * 3).fill(1), 3)); for (let i = 0; i < uv.count; i++) uv.setXY(i, 0.97, 0.05); // 소용돌이 한가운데를 메운다
-  return mergeGeometries([cap, surface(300, 40, (s, v) => {
+  return mergeGeometries([cap, surface(LOW ? 144 : 300, LOW ? 24 : 40, (s, v) => {
     const th = s ** 0.9 * TURNS, a = v * 2 * PI, r = R * W ** th, k = 0.5, lip = 1 + 0.13 * exp(-((th / 0.035) ** 2)), p = -PI * 0.36 - th * 2 * PI;
     const rib = 1 + 0.012 * sin(th * 95) * ss(th, 0.05, 0.3) * (1 - ss(th, 0.8, 1.6)), rho = r + cos(a) * r * k * lip * rib, dome = 0.43 - 0.13 * (r / R) ** 0.8;
     return [cos(p) * rho, sin(p) * rho, sin(a) * dome * lip * rib, pale, th / TURNS, v];
@@ -41,7 +43,7 @@ function shellGeo() {
 }
 // 껍데기 무늬: 가로는 감긴 방향, 세로는 관 둘레(0은 바깥, 0.25와 0.75는 옆면)
 const SHELLS = [['#f2c47c', '#8a3f1c', '#c9763a'], ['#f3d3a6', '#7a3b34', '#c77a62'], ['#ecd08a', '#5f5426', '#a88c3e']];
-const shellMap = ([base, dark, mid]) => { const t = canvas(2048, 256, (g, w, h) => {
+const shellMap = ([base, dark, mid]) => { const t = shellCanvas(2048, 256, (g, w, h) => {
   g.fillStyle = base; g.fillRect(0, 0, w, h);
   for (let i = 0; i < 260; i++) { g.globalAlpha = 0.05 + rnd() * 0.16; g.fillStyle = rnd() < 0.6 ? mid : '#fff3d6'; g.fillRect(rnd() * w, 0, 2 + rnd() * 16, h); }
   // 띠: 붓으로 그은 듯 굵기가 흔들린다
@@ -80,7 +82,7 @@ let kit; function make() {
 
 let count = 0;
 export function snail() {
-  kit ??= make(); const k = kit, root = new THREE.Group(), g = new THREE.Group(), n = count++, add = (to, geo, mat) => { const m = new THREE.Mesh(geo, mat); m.castShadow = m.receiveShadow = true; to.add(m); return m; };
+  kit ??= make(); const k = kit, root = new THREE.Group(), g = new THREE.Group(), n = count++, add = (to, geo, mat) => { const m = new THREE.Mesh(geo, mat); m.receiveShadow = true; m.castShadow = !LOW || geo === k.body || geo === k.shell; to.add(m); return m; };
   g.scale.setScalar(0.9); root.add(g); // 부딪힘 반지름 0.85에 맞춘 크기
   const { uIn, m: skin, depth } = k.hide(); for (const geo of [k.body, k.sole]) add(g, geo, skin).customDepthMaterial = depth;
   const shell = add(g, k.shell, k.shells[n % 3]); shell.position.set(-0.24, 0.9, 0);

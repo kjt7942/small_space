@@ -1,6 +1,6 @@
 // 개울과 우물의 물, 이슬. 뒤 풍경은 바로 앞 프레임의 흐린 그림(post.behind)에서 읽어 거꾸로 맺힌 상과 굴절을 만든다.
 import * as THREE from 'three';
-import { U } from './shared.js';
+import { U, LOW } from './shared.js';
 import * as G from './ground.js';
 
 const RIP = 12, rip = { value: Array.from({ length: RIP }, () => new THREE.Vector4(0, 0, -99, 0)) }; let ri = 0;
@@ -12,7 +12,7 @@ const ENV = `uniform sampler2D tEnv,tBack; uniform float envK; uniform vec2 res;
   vec3 env(vec3 d){ return texture2D(tEnv,vec2(atan(d.z,d.x)*.15915+.5,asin(clamp(d.y,-1.,1.))*.31831+.5)).rgb*envK; }`;
 
 export function createWater({ scene, camera }, post, env, sky) {
-  const shared = { tEnv: { value: env }, tBack: { value: post.behind.texture }, envK: { value: 0.5 }, res: { value: new THREE.Vector2() }, uSunDir: U.uSunDir, uSunColor: U.uSunColor, uTime: U.uTime, uRain: { value: 0 }, rip, uCold: U.uSnow };
+  const shared = { tEnv: { value: env }, tBack: { value: post.behind.texture }, envK: { value: 0.5 }, res: { value: post.size }, uSunDir: U.uSunDir, uSunColor: U.uSunColor, uTime: U.uTime, uRain: { value: 0 }, rip, uCold: U.uSnow };
   const mat = new THREE.ShaderMaterial({ uniforms: shared, transparent: true, depthWrite: true, vertexShader: `attribute float depth; attribute vec2 flow; varying float vD; varying vec2 vF; varying vec3 vW; void main(){ vD=depth; vF=flow; vec4 w=modelMatrix*vec4(position,1.); vW=w.xyz; gl_Position=projectionMatrix*viewMatrix*w; }`,
     fragmentShader: NOISE + ENV + `uniform float uTime,uRain; uniform vec4 rip[${RIP}]; varying float vD; varying vec2 vF; varying vec3 vW;
       float H(vec2 p){ float a=0.; vec2 f=vF; float t1=fract(uTime*.22),t2=fract(t1+.5); // 물살을 따라 흐르다 부드럽게 갈아탄다
@@ -27,8 +27,8 @@ export function createWater({ scene, camera }, post, env, sky) {
         vec3 c=mix(under,min(env(r),envK*.6)*.5,f); c+=uSunColor*pow(max(dot(r,uSunDir),0.),2600.)*2.6*(1.-uRain*.85)+uSunColor*pow(max(dot(r,uSunDir),0.),60.)*.02;
         gl_FragColor=vec4(c,smoothstep(0.,.07,vD)); }` });
   // 물길 띠: 가장자리가 땅에 잠기는 넓은 격자
-  const nx = 150, nz = 420, pos = [], dep = [], flow = [], idx = [], L = G.lines.brook;
-  for (let j = 0; j <= nz; j++) for (let i = 0; i <= nx; i++) { const z = -15.4 + j / nz * 32, near = L.reduce((a, b) => Math.abs(b[1] - z) < Math.abs(a[1] - z) ? b : a), x = near[0] - 3.6 + i / nx * 7.2, k = L.indexOf(near), q = L[Math.min(L.length - 1, k + 1)], o = L[Math.max(0, k - 1)], l = Math.hypot(q[0] - o[0], q[1] - o[1]), d = G.WATER_Y - G.height(x, z), sp = Math.min(1, Math.max(0, d * 2.4)); pos.push(x, G.WATER_Y, z); dep.push(d); flow.push((q[0] - o[0]) / l * sp, (q[1] - o[1]) / l * sp); if (i < nx && j < nz) { const a = j * (nx + 1) + i; idx.push(a, a + nx + 1, a + 1, a + 1, a + nx + 1, a + nx + 2); } }
+  const nx = LOW ? 60 : 150, nz = LOW ? 168 : 420, pos = [], dep = [], flow = [], idx = [], L = G.lines.brook;
+  for (let j = 0; j <= nz; j++) { const z = -15.4 + j / nz * 32, near = L.reduce((a, b) => Math.abs(b[1] - z) < Math.abs(a[1] - z) ? b : a); for (let i = 0; i <= nx; i++) { const x = near[0] - 3.6 + i / nx * 7.2, k = L.indexOf(near), q = L[Math.min(L.length - 1, k + 1)], o = L[Math.max(0, k - 1)], l = Math.hypot(q[0] - o[0], q[1] - o[1]), d = G.WATER_Y - G.height(x, z), sp = Math.min(1, Math.max(0, d * 2.4)); pos.push(x, G.WATER_Y, z); dep.push(d); flow.push((q[0] - o[0]) / l * sp, (q[1] - o[1]) / l * sp); if (i < nx && j < nz) { const a = j * (nx + 1) + i; idx.push(a, a + nx + 1, a + 1, a + 1, a + nx + 1, a + nx + 2); } } }
   const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); geo.setAttribute('depth', new THREE.Float32BufferAttribute(dep, 1)); geo.setAttribute('flow', new THREE.Float32BufferAttribute(flow, 2)); geo.setIndex(idx);
   const brook = new THREE.Mesh(geo, mat); brook.renderOrder = 5; brook.frustumCulled = false; scene.add(brook);
   const disc = new THREE.CircleGeometry(1, 64).rotateX(-Math.PI / 2), dn = disc.attributes.position.count, dd = new Float32Array(dn); for (let i = 0; i < dn; i++) dd[i] = 0.02 + 0.55 * (1 - Math.hypot(disc.attributes.position.getX(i), disc.attributes.position.getZ(i))); disc.setAttribute('depth', new THREE.BufferAttribute(dd, 1)); disc.setAttribute('flow', new THREE.BufferAttribute(new Float32Array(dn * 2), 2));
@@ -46,9 +46,9 @@ export function createWater({ scene, camera }, post, env, sky) {
       inside*=mix(.09,.95,smoothstep(.08,.6,c))*mix(.55,1.25,smoothstep(.7,-.8,vn.y)); vec3 r=reflect(v,n); vec3 col=mix(inside,env(r)*.65,f*.65);
       col+=uSunColor*(smoothstep(.9965,.999,dot(r,uSunDir))*1.1+pow(max(dot(refract(v,n,.75),uSunDir),0.),10.)*.22*smoothstep(.15,.7,c)); // 겉의 반짝임과 속에 모인 빛
       col=mix(col,vec3(.6,.68,.75)*envK*1.4,uCold*.12); gl_FragColor=vec4(col,1.); }` });
-  const ball = new THREE.SphereGeometry(1, 28, 20), dew = new THREE.InstancedMesh(new THREE.SphereGeometry(1, 16, 12), dewMat, 700); dew.count = 0; dew.frustumCulled = false; dew.castShadow = false; dew.layers.set(2); scene.add(dew);
+  const ball = new THREE.SphereGeometry(1, LOW ? 20 : 28, LOW ? 14 : 20), dew = new THREE.InstancedMesh(new THREE.SphereGeometry(1, LOW ? 9 : 16, LOW ? 6 : 12), dewMat, 700); dew.count = 0; dew.frustumCulled = false; dew.castShadow = false; dew.layers.set(2); scene.add(dew);
   return {
     pool, dew, brook, newDrop: () => { const m = new THREE.Mesh(ball, dewMat); m.layers.set(2); scene.add(m); return m; }, shared,
-    update(rain) { post.S && shared.res.value.set(post.behind.width, post.behind.height); shared.envK.value = Math.max(scene.environmentIntensity, 0.02) * 1.15; shared.uRain.value = rain; },
+    update(rain) { shared.envK.value = Math.max(scene.environmentIntensity, 0.02) * 1.15; shared.uRain.value = rain; },
   };
 }

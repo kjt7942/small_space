@@ -1,13 +1,15 @@
 // 담쟁이덩굴: 나무줄기 겉을 따라 기어오르며 갈라지고, 세 갈래로 얕게 패인 잎이 기와처럼 겹쳐 덮는다. 위로 갈수록 붉게 물든다
 import * as THREE from 'three';
 import { Builder, V, TAU, between, frames, mix, random } from './plants.js';
+import { LOW } from '../shared.js';
 
 const { sin, cos, abs, max, min } = Math, S = 512;
 const LEAFY = ['#3c5a1e', '#5c8030', '#456c26', '#33551d', '22,44,10', '116,146,58', '24,44,10', '168,190,104', '30,48,12'], RED = ['#7c1c12', '#a8702c', '#b23a1c', '#861a14', '60,8,10', '214,96,34', '70,10,8', '226,150,70', '66,10,8']; // 바탕, 안쪽, 가운데, 바깥, 얼룩 둘, 맥 그늘, 맥, 테두리
 const IVY = [[0, 0.10], [0.09, 0.025], [0.22, 0.01], [0.36, 0.08], [0.44, 0.23], [0.46, 0.40], [0.495, 0.60], [0.40, 0.605], [0.29, 0.60], [0.245, 0.68], [0.18, 0.80], [0.09, 0.91], [0, 1]];
 // 잎 그림: 왼쪽은 푸른 잎, 오른쪽은 단풍 든 잎. 굴곡도 같은 자리에 만든다
 export function ivySkin(HALF = IVY, tones = [LEAFY, RED]) {
-  const board = () => { const c = document.createElement('canvas'); c.width = S * 2; c.height = S; return c.getContext('2d', { willReadFrequently: true }); }, g = board(), b = board(), r = random(77), curve = new THREE.SplineCurve(HALF.map(p => new THREE.Vector2(...p))).getSpacedPoints(120);
+  const size = LOW ? S/2 : S;
+  const board = () => { const c = document.createElement('canvas'); c.width = size * 2; c.height = size; const q = c.getContext('2d', { willReadFrequently: true }); if (LOW) q.scale(.5,.5); return q; }, g = board(), b = board(), r = random(77), curve = new THREE.SplineCurve(HALF.map(p => new THREE.Vector2(...p))).getSpacedPoints(120);
   const edge = curve.map((p, i) => { const q = curve[min(120, i + 1)].clone().sub(curve[max(0, i - 1)]).normalize(), tooth = i < 14 ? 0 : 0.016 * (1 - (i % 9) / 9) * min(1, (120 - i) / 8); return [p.x - q.y * -tooth, p.y - q.x * tooth]; }), rim = [...edge, ...edge.slice(0, -1).reverse().map(([x, y]) => [-x, y])];
   const veins = [[0, 0.1, 0, 0.97, 0], [0, 0.1, 0.47, 0.58, 0.05], [0, 0.1, 0.36, 0.13, -0.03]].flatMap(([a, c, x, y, k]) => (x ? [1, -1] : [1]).map(s => [a, c, x * s, y, k * s]));
   for (let half = 0; half < 2; half++) {
@@ -22,8 +24,8 @@ export function ivySkin(HALF = IVY, tones = [LEAFY, RED]) {
     for (let i = 0; i < 26; i++) { g.fillStyle = `rgba(48,26,10,${0.25 + r() * 0.4})`; g.beginPath(); g.ellipse(half * S + r() * S, r() * S, 1 + r() * 5, 1 + r() * 4, r() * 3, 0, 7); g.fill(); }
     g.strokeStyle = `rgba(${T[8]},.55)`; g.lineWidth = 7; path(g); g.stroke(); g.restore(); b.restore();
   }
-  const d = b.getImageData(0, 0, S * 2, S), h = Float32Array.from({ length: S * S * 2 }, (_, i) => d.data[i * 4] / 255), at = (x, y) => h[min(S - 1, max(0, y)) * S * 2 + min(S * 2 - 1, max(0, x))];
-  for (let y = 0; y < S; y++) for (let x = 0; x < S * 2; x++) { const dx = (at(x + 1, y) - at(x - 1, y)) * 2.2, dy = (at(x, y - 1) - at(x, y + 1)) * 2.2, k = 1 / Math.hypot(dx, dy, 1), i = (y * S * 2 + x) * 4; d.data.set([(0.5 - dx * k * 0.5) * 255, (0.5 - dy * k * 0.5) * 255, (0.5 + k * 0.5) * 255, 255], i); } b.putImageData(d, 0, 0);
+  const d = b.getImageData(0, 0, size * 2, size), h = Float32Array.from({ length: size * size * 2 }, (_, i) => d.data[i * 4] / 255), at = (x, y) => h[min(size - 1, max(0, y)) * size * 2 + min(size * 2 - 1, max(0, x))];
+  for (let y = 0; y < size; y++) for (let x = 0; x < size * 2; x++) { const dx = (at(x + 1, y) - at(x - 1, y)) * 2.2, dy = (at(x, y - 1) - at(x, y + 1)) * 2.2, k = 1 / Math.hypot(dx, dy, 1), i = (y * size * 2 + x) * 4; d.data[i] = (0.5 - dx * k * 0.5) * 255; d.data[i+1] = (0.5 - dy * k * 0.5) * 255; d.data[i+2] = (0.5 + k * 0.5) * 255; d.data[i+3] = 255; } b.putImageData(d, 0, 0);
   const map = new THREE.CanvasTexture(g.canvas), normalMap = new THREE.CanvasTexture(b.canvas); map.colorSpace = THREE.SRGBColorSpace; map.anisotropy = 8; return { map, normalMap };
 }
 // 잎 한 장: 등줄기를 따라 휘고 가운데가 오목하다. half: 그림의 왼쪽(0) 또는 오른쪽(0.5)

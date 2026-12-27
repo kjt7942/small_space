@@ -5,13 +5,14 @@ import { Builder, V, random } from './boong/plants.js';
 import { fur } from './boong/squirrel.js';
 import { thru } from './boong/world.js';
 import { BUTTERFLIES } from './boong/crafts.js';
+import { LOW } from './shared.js';
 
 const { sin, cos, PI, exp, abs, max, min } = Math, ss = T.MathUtils.smoothstep, C = h => new T.Color(h);
 const paint = (g, f) => { const p = g.attributes.position, a = new Float32Array(p.count * 3); for (let i = 0; i < p.count; i++) f(p.getX(i), p.getY(i), p.getZ(i)).toArray(a, i * 3); g.setAttribute('color', new T.BufferAttribute(a, 3)); return g; };
-const ball = (x, y, z, a, b, c, f, n = 28) => paint(new T.SphereGeometry(1, n, n * 0.7 | 0).scale(a, b, c).translate(x, y, z), typeof f === 'function' ? f : () => C(f));
+const ball = (x, y, z, a, b, c, f, n = 28) => { if (LOW) n = Math.max(8, Math.ceil(n*.65)); return paint(new T.SphereGeometry(1, n, n * 0.7 | 0).scale(a, b, c).translate(x, y, z), typeof f === 'function' ? f : () => C(f)); };
 const rod = (pts, r, color, sides = 7) => { const b = new Builder(), c = C(color).toArray(); b.tube(new T.CatmullRomCurve3(pts.map(p => V(...p))).getPoints(pts.length * 5), typeof r === 'function' ? r : () => r, sides, () => c, [0, 0, 0, 0]); const g = b.build(); g.deleteAttribute('part'); return g; };
-const mesh = (to, g, m) => { const o = new T.Mesh(g, m); o.castShadow = o.receiveShadow = true; to.add(o); return o; };
-const board = (w, h) => { const c = document.createElement('canvas'); c.width = w; c.height = h; return c.getContext('2d'); };
+const mesh = (to, g, m) => { const o = new T.Mesh(g, m); o.castShadow = !LOW; o.receiveShadow = true; to.add(o); return o; };
+const board = (w, h) => { const c = document.createElement('canvas'); c.width = LOW ? w/2 : w; c.height = LOW ? h/2 : h; const g = c.getContext('2d'); if (LOW) g.scale(.5,.5); return g; };
 const picture = (g, color) => { const t = new T.CanvasTexture(g.canvas); if (color) t.colorSpace = T.SRGBColorSpace; t.anisotropy = 8; return t; };
 const blot = (g, x, y, r, color, a) => { const q = g.createRadialGradient(x, y, 0, x, y, r); q.addColorStop(0, `rgba(${color},${a})`); q.addColorStop(0.7, `rgba(${color},${a * 0.8})`); q.addColorStop(1, `rgba(${color},0)`); g.fillStyle = q; g.fillRect(x - r, y - r, r * 2, r * 2); };
 
@@ -21,7 +22,7 @@ function wing(k, hind) {
   for (const q of [g, b]) { q.scale(S / 512, S / 512); q.lineJoin = q.lineCap = 'round'; }
   const tint = g.createLinearGradient(0, 260, 460, 160); tint.addColorStop(0, k.base); tint.addColorStop(0.22, hind ? k.c2 : k.c1); tint.addColorStop(1, hind ? k.c2 : k.c1); g.fillStyle = tint; g.fill(shape); g.save(); g.clip(shape); k.mark(g, blot, hind, shape);
   b.fillStyle = '#777'; b.fillRect(0, 0, 512, 512);
-  for (let i = 0; i < 9000; i++) { const x = r() * 512, y = r() * 512, a = Math.atan2(y - 268, x) + (r() - 0.5) * 0.3, l = 2 + r() * 4; g.strokeStyle = `rgba(${r() < 0.5 ? '255,250,230' : '40,34,24'},${r() * (dark ? 0.09 : 0.13)})`; g.lineWidth = 0.8; g.beginPath(); g.moveTo(x, y); g.lineTo(x + cos(a) * l, y + sin(a) * l); g.stroke(); if (i % 3 === 0) { b.strokeStyle = r() < 0.5 ? 'rgba(0,0,0,.22)' : 'rgba(255,255,255,.22)'; b.lineWidth = 0.9; b.stroke(new Path2D(`M${x} ${y}l${cos(a) * l} ${sin(a) * l}`)); } }
+  for (let i = 0; i < (LOW ? 2400 : 9000); i++) { const x = r() * 512, y = r() * 512, a = Math.atan2(y - 268, x) + (r() - 0.5) * 0.3, l = 2 + r() * 4; g.strokeStyle = `rgba(${r() < 0.5 ? '255,250,230' : '40,34,24'},${r() * (dark ? 0.09 : 0.13)})`; g.lineWidth = 0.8; g.beginPath(); g.moveTo(x, y); g.lineTo(x + cos(a) * l, y + sin(a) * l); g.stroke(); if (i % 3 === 0) { b.strokeStyle = r() < 0.5 ? 'rgba(0,0,0,.22)' : 'rgba(255,255,255,.22)'; b.lineWidth = 0.9; if (LOW) { b.beginPath(); b.moveTo(x,y); b.lineTo(x+cos(a)*l,y+sin(a)*l); b.stroke(); } else b.stroke(new Path2D(`M${x} ${y}l${cos(a) * l} ${sin(a) * l}`)); } }
   const fold = (x, y, X, Y, mx, my, w) => { const p = new Path2D(`M${x} ${y}Q${mx} ${my} ${X} ${Y}`); g.strokeStyle = k.vein; g.lineWidth = (k.veinW ?? 2) * w; g.stroke(p); b.strokeStyle = 'rgba(255,255,255,.35)'; b.lineWidth = 6 * w; b.stroke(p); b.strokeStyle = '#fff'; b.lineWidth = 2.4 * w; b.stroke(p); };
   for (let i = 0; i < 9; i++) { const t = i / 8, [x, y, mx, my] = hind ? [340 - t * 170, 270 + t * 235, 120, 310 + t * 30] : [500 - t * 210, 10 + t * 290, 210, 190 - 40 * (1 - t)]; fold(6, 270, x, y, mx, my, 1); if (i % 2) fold((6 + 2 * mx + x) / 4, (270 + 2 * my + y) / 4, x + 26, y + 34, (mx + x) / 2 + 14, (my + y) / 2 + 12, 0.7); }
   if (hind) fold(120, 290, 200, 420, 215, 330, 0.7); else fold(210, 130, 290, 215, 285, 150, 0.7); // 가운데 방을 막는 맥
@@ -79,7 +80,7 @@ export function ladybird(root) {
   const veil = board(512, 256), membrane = new Path2D('M4 120C90 20 330 0 470 60C520 100 500 170 430 210C300 256 120 220 4 140Z'); veil.fillStyle = 'rgba(150,112,66,.42)'; veil.fill(membrane); veil.save(); veil.clip(membrane); veil.strokeStyle = 'rgba(60,36,16,.85)'; veil.lineWidth = 5; for (const d of ['M4 124C120 50 320 24 480 74', 'M4 128C140 90 300 80 400 110', 'M60 124C180 140 300 160 400 216', 'M40 130C120 170 200 200 260 236', 'M300 84L330 150']) veil.stroke(new Path2D(d)); veil.restore(); veil.lineWidth = 4; veil.stroke(membrane);
   const veilMat = new T.MeshStandardMaterial({ map: picture(veil, true), transparent: true, depthWrite: false, side: T.DoubleSide, roughness: 0.3 }), covers = [], wings = [];
   for (const s of [-1, 1]) {
-    const e = new T.SphereGeometry(1, 110, 72, s > 0 ? PI / 2 : -PI / 2, PI, 0, PI / 2), p = e.attributes.position, col = [];
+    const e = new T.SphereGeometry(1, LOW ? 72 : 110, LOW ? 44 : 72, s > 0 ? PI / 2 : -PI / 2, PI, 0, PI / 2), p = e.attributes.position, col = [];
     for (let i = 0; i < p.count; i++) {
       const X = p.getX(i), x = abs(X), y = p.getY(i), z = p.getZ(i), rim = max(0, 1 - y / 0.16) ** 2, wob = 0.012 * sin(x * 23 + z * 17);
       const spot = min(Math.hypot(x, (z + 0.70) * 1.1) - 0.20, Math.hypot(x - 0.62, z + 0.28) - 0.18, Math.hypot(x - 0.36, z - 0.30) - 0.19, Math.hypot(x - 0.76, z - 0.36) - 0.145) + wob;

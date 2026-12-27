@@ -33,15 +33,15 @@ export function garden(scene,tufts,caps,leaves,sticks) {
   }
   const plain=skin(null), brush=skin(null,.019), atlas=skin('plants',.025);
   const clear=([x,z])=>clearance(x,z)>=.35;
-  scatter(grassTufts(false),brush,tufts.filter((_,i)=>i%3===0));
+  scatter(grassTufts(false),brush,tufts.filter((_,i)=>i%3===0),!LOW);
   scatter(silverGrass(false),brush,[[-13,-10,3],[15,-6,2.7],[1,-13,3.1]].filter(clear));
-  scatter(twigs(!LOW),plain,sticks);
+  scatter(twigs(!LOW),plain,sticks,!LOW);
   const fungi=skin(null,0);
-  scatter(mushrooms(!LOW),fungi,caps);
+  scatter(mushrooms(!LOW),fungi,caps,!LOW);
   const autumn=skin('autumn'), oak=fallenLeaves(true,true), maple=fallenLeaves(true,false,true);
-  marasmius(scene,skin(null,.012),[oak[0],oak[1],oak[2]],skin('autumn'));
-  scatter(deadLeaves(true),skin('plants'),leaves.filter((_,i)=>i%2===0));
-  scatter([oak[1],oak[2],maple[3]],autumn,leaves.filter((_,i)=>i%2));
+  const cull=marasmius(scene,skin(null,.012),[oak[0],oak[1],oak[2]],skin('autumn'));
+  scatter(deadLeaves(!LOW),skin('plants'),leaves.filter((_,i)=>i%2===0),!LOW);
+  scatter([oak[1],oak[2],maple[3]],autumn,leaves.filter((_,i)=>i%2),!LOW);
   const trunk=trunks(true,12)[0];
   const bark=skin('bark');
   for (const t of [bark.map,bark.normalMap]) t.wrapS=t.wrapT=T.RepeatWrapping;
@@ -53,7 +53,7 @@ export function garden(scene,tufts,caps,leaves,sticks) {
   instanced(scene,shrub.green,greenMat(),base);
   instanced(scene,rime.wood,plain,bush);
   const snow=instanced(scene,shrub.snow,new T.MeshStandardMaterial({color:0xc9d3d9}),base);
-  const frost=instanced(scene,rime.frost,frostMat(),bush);
+  let frost = LOW ? null : instanced(scene,rime.frost,frostMat(),bush);
 
   const nuts=openBurr();
   const lying=[[2,5,.28,height(2,5)+.18]], burr=[[9.9,-5,.7,height(9.9,-5)+.5,0]];
@@ -77,19 +77,19 @@ export function garden(scene,tufts,caps,leaves,sticks) {
   let warm, autumnal, spring, gust, petals, now;
   function grow() {
     rand=rng(9917); const r=rng(331); warm=new T.Group(); autumnal=new T.Group(); spring=new T.Group(); scene.add(warm,autumnal,spring);
-    scatter(grassTufts(false),brush,tufts.filter((_,i)=>i%3!==0),true,warm);
-    scatter(wildflowers(!LOW),atlas,[[-8,-4,1.37],[7,-8,2.1],[-9,5,1.23],[10,3,2.9]].filter(clear),true,warm);
+    scatter(grassTufts(false),brush,tufts.filter((_,i)=>i%3!==0),!LOW,warm);
+    scatter(wildflowers(!LOW),atlas,[[-8,-4,1.37],[7,-8,2.1],[-9,5,1.23],[10,3,2.9]].filter(clear),!LOW,warm);
     scatter(ferns(false),atlas,[[-4,-8,2.8],[8,5,2.6],[-13,1,3],[12,-7,3]].filter(clear),true,warm);
     const ivyMat=skin(null,.001,ivySkin());
     scatter([ivy(trunk,99,false)],ivyMat,[[-14,-11,2.1,height(-14,-11),0]],true,warm);
     // 담을 따라 덩굴의 깊이만 눌러 벽돌 면에 붙인다.
     const vine=ivy({at:()=>[0,0],rad:()=>1.5},47,!LOW).scale(1.4,1,.11);
-    scatter([vine],ivyMat,[-10,-5,3,14].map(x=>[x,WALL_Z+.6,1.2,height(x,WALL_Z+.6),0]),true,warm);
+    scatter([vine],ivyMat,[-10,-5,3,14].map(x=>[x,WALL_Z+.6,1.2,height(x,WALL_Z+.6),0]),!LOW,warm);
     const fall=(to,geos,mat,tint,n)=>{ const f=leafFall(to,geos,mat,tint,height,n); for(const m of to.children) m.layers.set(0); return f; };
     const spots=(n,lo,hi)=>Array.from({length:n},()=>[r()*32-16,r()*25-13.5,lo+(hi-lo)*r()]).filter(([x,z])=>height(x,z)>WATER_Y+.05 && clearance(x,z)>.1).map(([x,z,s])=>[x,z,s,height(x,z)+.02+mossMask(x,z)*.5]);
     const brown=()=>new T.Color(.71,.58,.45);
     // 가을: 바닥을 덮은 낙엽과 쏟아지는 잎
-    scatter([oak[0],oak[1],oak[2],maple[1],maple[3]],autumn,spots(LOW?90:190,.38,.8),true,autumnal);
+    scatter([oak[0],oak[1],oak[2],maple[1],maple[3]],autumn,spots(LOW?90:190,.38,.8),!LOW,autumnal);
     gust=fall(autumnal,[oak[0],maple[1],maple[3]],autumn,brown,LOW?20:46);
     // 봄: 벚꽃잎
     const petal=[0,1].map(k=>{ const b=new Builder(); b.sheet(frames(arc(new T.Vector3(),0,1.25,.35+.3*k,.42,6),new T.Vector3(0,1,.01)),6,(t,u)=>{ const w=.17*Math.sin(Math.PI*Math.min(1,.1+t*.86))**.7; return {x:u*w,z:.05*u*u-.04*t*(1-Math.abs(u))*(t>.85?1:0),slope:u*.5,u:0,v:0,c:[.62,.34+.10*t,.42+.06*t]}; },[0,0,.25,.6]); return b.build(); });
@@ -98,14 +98,17 @@ export function garden(scene,tufts,caps,leaves,sticks) {
   }
   const TINT={spring:[1.12,1.2,.95],summer:[1,1,1],autumn:[1.75,1.02,.62],winter:[1,1,1]};
   return {
+    cull,
     setSeason(s) {
       now=s; if(s!=='winter' && !warm) grow();
+      if(s==='winter' && !frost) frost=instanced(scene,rime.frost,frostMat(),bush);
       if(warm) { warm.visible=s!=='winter'; autumnal.visible=s==='autumn'; spring.visible=s==='spring'; }
       U.uTint.value.set(...TINT[s]); brush.color.setRGB(...TINT[s]);
     },
     update(t) {
       if(now==='autumn') gust(t*.62,6,()=>0);
       if(now==='spring') petals(t*.5,6,()=>0);
-      snow.visible=frost.visible=U.uSnow.value>.23;
+      snow.visible=U.uSnow.value>.23;
+      if(frost) frost.visible=snow.visible;
     }};
 }

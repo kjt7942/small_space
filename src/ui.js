@@ -75,6 +75,12 @@ export async function create(ctx = {}) {
     fullscreen: null,
   };
 
+  const coarse = typeof matchMedia !== 'undefined' && matchMedia('(pointer: coarse)').matches;
+  const canFullscreen = Boolean(
+    (document.fullscreenEnabled || document.webkitFullscreenEnabled) &&
+    (document.documentElement.requestFullscreen || document.documentElement.webkitRequestFullscreen)
+  );
+
   const st = {
     time: 'now',
     season: 'auto',
@@ -83,7 +89,7 @@ export async function create(ctx = {}) {
     volume: 0.85,
     muted: false,
     sleep: 0,
-    fullscreen: Boolean(document.fullscreenElement),
+    fullscreen: Boolean(document.fullscreenElement || document.webkitFullscreenElement),
   };
 
   let titleShown = false;
@@ -140,6 +146,7 @@ export async function create(ctx = {}) {
       <button type="button" class="ss-btn" data-act="fullscreen"></button>
     </div>`;
 
+  const barInner = barEl.querySelector('.ss-bar-inner');
   const btnTime = barEl.querySelector('[data-act="time"]');
   const btnSeason = barEl.querySelector('[data-act="season"]');
   const btnWeather = barEl.querySelector('[data-act="weather"]');
@@ -149,6 +156,9 @@ export async function create(ctx = {}) {
   const btnPhoto = barEl.querySelector('[data-act="photo"]');
   const btnSleep = barEl.querySelector('[data-act="sleep"]');
   const btnFs = barEl.querySelector('[data-act="fullscreen"]');
+
+  // 전체 화면을 지원하지 않는 기기(아이폰 등)에서는 단추 숨김
+  if (!canFullscreen) btnFs.hidden = true;
 
   root.append(titleEl, hintEl, barEl, flashEl, fadeEl);
 
@@ -274,6 +284,7 @@ export async function create(ctx = {}) {
   });
   volInput.addEventListener('pointerdown', () => { volDragging = true; showBar(4.0); });
   addEventListener('pointerup', () => { volDragging = false; });
+  addEventListener('pointercancel', () => { volDragging = false; });
 
   btnPhoto.addEventListener('click', () => {
     showBar(4.0);
@@ -291,20 +302,23 @@ export async function create(ctx = {}) {
   });
 
   btnFs.addEventListener('click', () => {
+    if (!canFullscreen) return;
     showBar(4.0);
     if (on.fullscreen) {
       on.fullscreen();
-    } else if (document.fullscreenElement) {
-      document.exitFullscreen?.().catch(() => {});
+    } else if (document.fullscreenElement || document.webkitFullscreenElement) {
+      (document.exitFullscreen || document.webkitExitFullscreen)?.call(document)?.catch?.(() => {});
     } else {
-      document.documentElement.requestFullscreen?.().catch(() => {});
+      (document.documentElement.requestFullscreen || document.documentElement.webkitRequestFullscreen)?.call(document.documentElement)?.catch?.(() => {});
     }
   });
 
-  document.addEventListener('fullscreenchange', () => {
-    st.fullscreen = Boolean(document.fullscreenElement);
+  const onFsChange = () => {
+    st.fullscreen = Boolean(document.fullscreenElement || document.webkitFullscreenElement);
     renderControls();
-  });
+  };
+  document.addEventListener('fullscreenchange', onFsChange);
+  document.addEventListener('webkitfullscreenchange', onFsChange);
 
   // 마우스 하단 16% / 화면 터치 / 키보드 초점으로 조작줄 표시
   addEventListener('mousemove', e => {
@@ -317,11 +331,28 @@ export async function create(ctx = {}) {
     if (e.pointerType === 'touch') showBar(4.0);
   }, { passive: true });
 
-  barEl.addEventListener('pointerenter', () => { barHover = true; showBar(4.0); });
-  barEl.addEventListener('pointerleave', () => { barHover = false; });
+  barEl.addEventListener('pointerenter', e => {
+    if (e.pointerType !== 'mouse') return;
+    barHover = true;
+    showBar(4.0);
+  });
+  barEl.addEventListener('pointerleave', e => {
+    if (e.pointerType !== 'mouse') return;
+    barHover = false;
+  });
   barEl.addEventListener('focusin', e => {
     if (e.target?.matches?.(':focus-visible')) showBar(4.0);
   });
+
+  // 터치 기기: 길게 눌러 메뉴/선택, 튕김, 핀치 확대 방해 막기
+  if (coarse) {
+    root.addEventListener('contextmenu', e => e.preventDefault());
+    root.addEventListener('gesturestart', e => e.preventDefault(), { passive: false });
+    titleEl.addEventListener('touchmove', e => e.preventDefault(), { passive: false });
+    barEl.addEventListener('touchmove', e => {
+      if (e.target !== volInput && barInner.scrollWidth <= barInner.clientWidth + 1) e.preventDefault();
+    }, { passive: false });
+  }
 
   addEventListener('keydown', e => {
     if (e.key === 'Escape' && barVisible) {

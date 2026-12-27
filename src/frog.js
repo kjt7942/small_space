@@ -1,6 +1,7 @@
 // 청개구리: 개울가를 따라 걷고, 뛰고, 이따금 개울을 건너뛴다. 몸은 tools/bake_frog.mjs가 빚어 둔 것(mdl/frog.bin)을 뼈대로 움직인다. 앞이 +z, 몸길이 1
 import * as THREE from 'three';
 import { height, stand, walkable, mossMask, smooth, rng, lines, BRIDGE } from './ground.js';
+import { LOW } from './shared.js';
 
 const V = (...a) => new THREE.Vector3(...a), { sin, cos, PI, hypot, atan2, max, min, abs, exp } = Math, wrap = a => atan2(sin(a), cos(a)), UP = V(0, 1, 0);
 export const SIZE = 1.5;
@@ -129,11 +130,12 @@ export function poser(pose) {
 export async function treeFrog() {
   const buf = await (await fetch('mdl/frog.bin')).arrayBuffer(), [n, t] = new Uint32Array(buf, 0, 2), geo = new THREE.BufferGeometry(); let o = 8; const take = (T, k, size, norm) => { const a = new THREE.BufferAttribute(new T(buf, o, k * size), size, norm); o += a.array.byteLength; return a; };
   geo.setAttribute('position', take(Float32Array, n, 3)); geo.setIndex(take(Uint32Array, t, 1)); geo.setAttribute('normal', take(Int8Array, n, 4, true)); geo.setAttribute('color', take(Uint8Array, n, 4, true)); geo.setAttribute('skinIndex', take(Uint8Array, n, 4)); geo.setAttribute('skinWeight', take(Uint8Array, n, 4, true));
-  const g = new THREE.Group(), rest = restPose(), bones = rest.map(m => { const b = new THREE.Bone(); b.matrixAutoUpdate = false; b.matrix.copy(m); g.add(b); return b; }), pose = bones.map(b => b.matrix), mesh = new THREE.SkinnedMesh(geo, skinMat()); mesh.castShadow = mesh.receiveShadow = true; mesh.frustumCulled = false; mesh.bind(new THREE.Skeleton(bones, rest.map(m => m.clone().invert())), new THREE.Matrix4()); g.add(mesh); g.scale.setScalar(SIZE);
+  const g = new THREE.Group(), rest = restPose(), bones = rest.map(m => { const b = new THREE.Bone(); b.matrixAutoUpdate = false; b.matrix.copy(m); g.add(b); return b; }), pose = bones.map(b => b.matrix), mesh = new THREE.SkinnedMesh(geo, skinMat()); mesh.castShadow = mesh.receiveShadow = true; mesh.frustumCulled = LOW; mesh.bind(new THREE.Skeleton(bones, rest.map(m => m.clone().invert())), new THREE.Matrix4()); g.add(mesh); g.scale.setScalar(SIZE);
+  if (LOW) mesh.boundingSphere = new THREE.Sphere(new THREE.Vector3(0,.3,0), 1.7); // 뻗은 발끝까지 포함한다.
   const head = bones[1], put = (o, x, y, z) => { o.position.set(x - REST.head[0], y - REST.head[1], z - REST.head[2]); head.add(o); return o; }, ball = new THREE.SphereGeometry(0.066, 32, 24), p = ball.attributes.position, uv = ball.attributes.uv; for (let i = 0; i < p.count; i++) uv.setXY(i, 0.5 + p.getZ(i) / 0.134, 0.5 + p.getY(i) / 0.134);
   const iris = new THREE.MeshPhysicalMaterial({ map: eyeSkin(), roughness: 0.22, clearcoat: 1, clearcoatRoughness: 0.02 }), lidMat = new THREE.MeshPhysicalMaterial({ color: 0x5f9c1a, ...wet }), cap = new THREE.SphereGeometry(0.0695, 24, 12, 0, PI * 2, 0, PI / 2);
-  const eyes = [1, -1].map(s => { const e = put(new THREE.Mesh(ball, iris), s * 0.176, 0.485, 0.283), lid = put(new THREE.Mesh(cap, lidMat), s * 0.176, 0.485, 0.283); e.rotation.set(0, -s * 0.25, s * 0.2); lid.castShadow = e.castShadow = true; return { lid, s }; });
-  const sac = put(new THREE.Mesh(new THREE.SphereGeometry(1, 32, 24), new THREE.MeshPhysicalMaterial({ color: 0xd6c99c, roughness: 0.3, clearcoat: 0.7 })), 0, 0.28, 0.36); sac.castShadow = true;
+  const eyes = [1, -1].map(s => { const e = put(new THREE.Mesh(ball, iris), s * 0.176, 0.485, 0.283), lid = put(new THREE.Mesh(cap, lidMat), s * 0.176, 0.485, 0.283); e.rotation.set(0, -s * 0.25, s * 0.2); lid.castShadow = e.castShadow = !LOW; return { lid, s }; });
+  const sac = put(new THREE.Mesh(new THREE.SphereGeometry(1, 32, 24), new THREE.MeshPhysicalMaterial({ color: 0xd6c99c, roughness: 0.3, clearcoat: 0.7 })), 0, 0.28, 0.36); sac.castShadow = !LOW;
   const rig = poser(pose); let blink = 0, nextBlink = 2;
   return { g, blink() { blink = 0.3; }, draw(me, dt, t, sing) {
     g.rotation.y = me.yaw; const hop = me.mode === 'hop'; rig(me, dt, t);
