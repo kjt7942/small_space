@@ -89,7 +89,7 @@ function flowerHead(b, r, at, axis, size, open, fine) {
   for (let i = 0; i < n; i++) {
     const a = i / n * TAU + between(r, -0.06, 0.06), o = dir(a), under = i % 2, L = size * between(r, 0.9, 1.06), lift = (1 - open) * 1.35 + (under ? 0.02 : 0.13) + between(r, -0.07, 0.07), droop = between(r, 0.25, 0.65) * open, p = at.clone().addScaledVector(o, size * 0.16).addScaledVector(axis, under ? -0.006 : 0.004), pts = [p.clone()];
     for (let k = 1; k <= seg; k++) { const q = lift - droop * (k / seg) ** 1.5; p.addScaledVector(o, Math.cos(q) * L / seg).addScaledVector(axis, Math.sin(q) * L / seg); pts.push(p.clone()); }
-    const s = i % 3, tone = between(r, 0.72, 0.84); card(b, frames(pts, axis, between(r, -0.25, 0.25)), L * 0.2, fine > 1 ? 6 : 2, [s * 150 + 5, 607, s * 150 + 145, 1017], t => { const k = tone * (0.72 + 0.28 * Math.min(1, t * 2.5)); return [k, k, k]; }, [1, 1, 0.5, 0.55], fine ? 0.22 : 0.15);
+    const s = i % 3, tone = between(r, 0.72, 0.84); card(b, frames(pts, axis, between(r, -0.25, 0.25)), L * 0.2, fine > 1 ? 6 : 2, [s * 150 + 5, 607, s * 150 + 145, 1017], t => { const k = tone * (0.72 + 0.28 * Math.min(1, t * 2.5)); return [k, k, k]; }, [1, 1, 0.26, 0.55], fine ? 0.22 : 0.15);
   }
   // 가운데: 바깥부터 피는 작은 꽃들
   const R = size * 0.27, dome = q => at.clone().addScaledVector(axis, R * 0.42 * (1 - (q / R) ** 2)), m = fine > 1 ? 210 : fine ? 90 : 26;

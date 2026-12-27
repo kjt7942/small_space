@@ -5,9 +5,11 @@ import { dragonflies } from './boong/dragonfly.js';
 import { beeBody, beeWings } from './boong/bees.js';
 import { daisy } from './boong/plants.js';
 import { skin, instanced } from './boong/world.js';
-import { BUTTERFLIES, wingSkin } from './boong/crafts.js';
+import { butterfly, ladybird } from './insects.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { height, normal, smooth, PATH, TRAIL, rng } from './ground.js';
+import { minnows } from './minnows.js';
+import { ripple } from './water.js';
+import { onBridge, height, normal, smooth, PATH, TRAIL, rng } from './ground.js';
 import { U } from './shared.js';
 import { create as createAnt } from './ant.js';
 
@@ -73,7 +75,7 @@ function lady(root,scene) {
     const leaf=new T.PlaneGeometry(.78,1.42,16,30).rotateX(-PI/2), p=leaf.attributes.position;
     for(let j=0;j<p.count;j++) {
       const u=p.getX(j),v=p.getZ(j);
-      p.setXYZ(j,u*cos(v*2.18),.24+.32*v+.3*Math.abs(u)*cos(v*2.18)-.09*v*v,v);
+      p.setXYZ(j,u*cos(v*2.18),.5+.32*v+.3*Math.abs(u)*cos(v*2.18)-.09*v*v,v);
     }
     leaf.computeVertexNormals();
     const rgb=[];
@@ -88,30 +90,10 @@ function lady(root,scene) {
     const base=m.localToWorld(new V(0,0,-.69));
     const stem=new T.CatmullRomCurve3([new V(x,height(x,z)-.09,z),base.clone().add(new V(0,-.07,0)),base.clone().add(new V(0,.03,0))]);
     draw(scene,new T.TubeGeometry(stem,9,.016,6),0x485022);
-    return m.position.clone().add(new V(0,.26,0));
+    return m.position.clone().add(new V(0,.52,0));
   });
   root.position.copy(sites[0]);
-  const dark=[oval(0,.077,0,.185,.066,.25),oval(0,.13,-.174,.153,.101,.128),oval(0,.084,-.275,.094,.068,.072)];
-  const covers=[],wings=[],ivory=[];
-  for(const s of [-1,1]) {
-    for(let j=-1;j<=1;j++) dark.push(oval(.16*s,.047,j*.143,.072,.022,.019));
-    ivory.push(oval(.102*s,.186,-.215,.035,.028,.04));
-    const g=new T.SphereGeometry(1,48,32,s>0?PI/2:-PI/2,PI,0,PI/2);
-    const p=g.attributes.position, colors=[];
-    for(let i=0;i<p.count;i++) {
-      const x=Math.abs(p.getX(i)),z=p.getZ(i);
-      const spot=Math.min(Math.hypot(x,z+.66)-.21,Math.hypot(x-.67,z+.31)-.19,
-        Math.hypot(x-.36,z-.34)-.2,Math.hypot(x-.79,z-.35)-.15);
-      new T.Color(0x160e0c).lerp(new T.Color(0xb13212),smooth(-.035,.035,spot)*smooth(0,.032,x)).toArray(colors,3*i);
-    }
-    g.setAttribute('color',new T.Float32BufferAttribute(colors,3));
-    g.scale(.216,.188,.242).translate(0,0,.196);
-    const m=draw(root,g,0xffffff,.29); m.material.vertexColors=true; m.material.side=T.DoubleSide;
-    m.position.set(s*.002,.087,-.163); covers.push(m);
-    const wing=draw(root,oval(s*.05,0,.235,.085,.006,.236),0x806043);
-    wing.position.set(s*.066,.098,-.12); wings.push(wing);
-  }
-  draw(root,mergeGeometries(dark),0x171311); draw(root,mergeGeometries(ivory),0xb5a27b);
+  const {covers,wings}=ladybird(root); root.scale.setScalar(1.3);
   let index=0,t=0;
   return {poke(){if(!t)t=.001},update(dt,time){
     const open=smooth(0,.32,t)*smooth(3,2.6,t);
@@ -159,10 +141,20 @@ function treeFrog(root) {
   }};
 }
 
-function visitors(scene,list) {
+function daisies(scene) {
+  const bloom=skin('plants',.025); bloom.color.setScalar(.86); // 한낮에도 꽃잎 결이 하얗게 날아가지 않게
+  const flowers=[[7,2],[9,-1],[8,-5],[11,-6]].map(([x,z],i)=>{
+    const h=1.2+.26*i, at=new V(x,height(x,z),z), {geo,top}=daisy(211+i*37,.38/h);
+    instanced(scene,geo,bloom,[new T.Matrix4().makeScale(h,h,h).setPosition(at)]);
+    return top.multiplyScalar(h).add(at).add(new V(0,.1,0));
+  });
+  return flowers;
+}
+
+function visitors(scene,list,flowers) {
   const air=new T.Group(); scene.add(air);
   const pond=new T.Group(); air.add(pond);
-  pond.position.set(-6.8,1.45,2.8);
+  pond.position.set(-5.9,1.35,-2.9); // 다리 위에서 물속이 가리지 않게 상류 쪽에서 맴돈다
   const fly=dragonflies(pond,[{x:0,y:0,z:0,s:0,sit:false}],false);
   const matrix=new T.Matrix4(), loc=new V();
   let startled=0;
@@ -170,40 +162,30 @@ function visitors(scene,list) {
   const [dragon,membrane]=pond.children;
   function cutout(mat) { mat.transparent=false; mat.depthWrite=true; mat.alphaTest=.09; mat.color?.multiplyScalar(.55); }
   cutout(membrane.material);
-  const bloom=skin('plants',.025); bloom.color.setScalar(.86); // 한낮에도 꽃잎 결이 하얗게 날아가지 않게
-  const flowers=[[7,2],[9,-1],[8,-5],[11,-6]].map(([x,z],i)=>{
-    const h=1.2+.26*i, at=new V(x,height(x,z),z), {geo,top}=daisy(211+i*37,.38/h);
-    instanced(scene,geo,bloom,[new T.Matrix4().makeScale(h,h,h).setPosition(at)]);
-    return top.multiplyScalar(h).add(at).add(new V(0,.1,0));
-  });
-  const animals=[BUTTERFLIES[0],BUTTERFLIES[3],null].map((kind,i)=>{
+  const animals=['배추흰나비','호랑나비','남방부전나비',null].map((name,i)=>{
     const root=new T.Group(); air.add(root);
     let flap;
-    if(kind) {
-      draw(root,mergeGeometries([oval(0,0,0,.041,.04,.32), ...[-1,1].flatMap(s=>[oval(0,0,-.11,.006,.006,.13).rotateY(s*.42).translate(0,.02,-.25),oval(s*.05,-.044,0,.008,.055,.009)])]),kind.body);
-      const mat=new T.MeshStandardMaterial({map:wingSkin(kind),color:0xcfd5ce,alphaTest:.42,side:T.DoubleSide,roughness:.75});
-      const pair=[-1,1].map(s=>{
-        const m=new T.Mesh(new T.PlaneGeometry(1,1).rotateX(-PI/2).translate(.5,0,0),mat);
-        m.scale.x=s; m.castShadow=true; root.add(m); return m;
-      });
-      root.scale.setScalar(1.4*kind.size);
-      flap=(t,k)=>pair.forEach((m,j)=>m.rotation.z=(2*j-1)*(.85+.48*sin(t*kind.beat)*k-.54*k));
+    if(name) {
+      const model=butterfly(name), beat=[13,8.5,17][i]; root.add(model.g); root.scale.setScalar([1.2,1.75,.95][i]);
+      // 앉으면 날개를 천천히 접었다 편다
+      flap=(t,k)=>{const rest=.95+.42*sin(t*.8+i*2),fly=.32+.95*sin(t*beat); model.flap(rest+(fly-rest)*k,rest*.93+(.25+.8*sin(t*beat-.45)-rest*.93)*k);};
     } else {
-      const body=draw(root,beeBody(false),0xffffff,.55); body.material.vertexColors=true;
+      const body=draw(root,beeBody(true),0xffffff,.55); body.material.vertexColors=true;
       const [g,mat]=beeWings(); cutout(mat);
       const wings=new T.Mesh(g,mat); root.add(wings);
       root.scale.setScalar(2.4);
       flap=(t,k)=>{wings.scale.y=.5+k*(.75+1.14*sin(76*t))};
     }
     let phase=i+.15*i;
-    list.push({name:kind?.name??'꿀벌',pos:root.position,get r(){return air.visible ? .66 : 0},poke(){phase=Math.max(phase,Math.floor(phase)+.36)}});
+    list.push({name:name??'꿀벌',pos:root.position,get r(){return air.visible ? .66 : 0},poke(){phase=Math.max(phase,Math.floor(phase)+.36)}});
     return (dt,t)=>{
-      phase+=dt/(kind?8:6);
+      phase+=dt/8; // 박자가 같아야 한 꽃에 둘이 앉지 않는다
       const j=Math.floor(phase), f=smooth(.33,1,phase-j), k=sin(PI*f);
       const a=flowers[j%flowers.length], b=flowers[(j+1)%flowers.length];
       root.position.lerpVectors(a,b,f); root.position.y+=.08+k*(1.16+.23*sin(4*t));
       root.position.x+=.34*k*sin(2*t+i);
-      root.rotation.y=Math.atan2(b.x-a.x,b.z-a.z)+(kind?PI:0);
+      if(!name)root.position.z+=.3*(1-k); // 벌은 꽃 가장자리에 앉아 나비와 겹치지 않는다
+      root.rotation.y=Math.atan2(b.x-a.x,b.z-a.z)+(name?PI:0);
       flap(t,smooth(0,.25,k));
     };
   });
@@ -255,7 +237,9 @@ export async function create(ctx) {
       ant.update(dt,t);
     });
   }
-  const flight=visitors(ctx.scene,list);
-  const api={get list(){return list.filter(o=>o.r>0)},season:'spring',update(dt,t){dt=Math.max(0,dt); for(const fn of updates)fn(dt,t); flight(dt,t,api.season)}};
+  const fish=minnows(ctx.scene,ripple);
+  updates.push((dt,t)=>fish.update(dt,t,ctx.ant && onBridge(ctx.ant.pos.x,ctx.ant.pos.z)));
+  const flowers=daisies(ctx.scene); let flight;
+  const api={fish:fish.school,get list(){return list.filter(o=>o.r>0)},season:ctx.season,update(dt,t){dt=Math.max(0,dt); for(const fn of updates)fn(dt,t); if(api.season!=='winter')flight??=visitors(ctx.scene,list,flowers); flight?.(dt,t,api.season)}};
   return api;
 }

@@ -78,7 +78,7 @@ export function createPost(renderer, { samples = 4, taps = 56 } = {}) {
   let W = 0, H = 0;
   function resize(w, h) {
     if (w === W && h === H) return; W = w; H = h; const a = Math.ceil(w / 2), b = Math.ceil(h / 2);
-    for (const t of [main, lit, lens]) t.setSize(w, h); for (const t of [light, small, wide, fill, back]) t.setSize(a, b); bloom.setSize(w, h);
+    for (const t of [main, lit, lens, back]) t.setSize(w, h); for (const t of [light, small, wide, fill]) t.setSize(a, b); bloom.setSize(w, h);
   }
   const inv = new THREE.Matrix4();
   function feed(camera, sun) {

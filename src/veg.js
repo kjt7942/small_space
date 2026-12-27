@@ -28,13 +28,14 @@ function foliage(factor=1) {
     `);
     s.fragmentShader = `
       uniform float uWet, uSnow;
+      uniform vec3 uTint;
       uniform vec3 uSunDir, uSunColor;
       varying float tip;
       varying vec3 eye;
     ` + s.fragmentShader.replace('#include <color_fragment>', `
       #include <color_fragment>
       float top = smoothstep(.55,1.,tip);
-      diffuseColor.rgb *= (1.-.29*uWet);
+      diffuseColor.rgb *= (1.-.29*uWet)*uTint;
       diffuseColor.rgb = mix(diffuseColor.rgb,vec3(.62,.67,.70),top*top*top*uSnow);
     `).replace('#include <roughnessmap_fragment>', `
       #include <roughnessmap_fragment>
@@ -97,7 +98,8 @@ export async function create({ scene: garden, camera, season: climate }) {
       dewSites.push({x:p.x,y:p.y+r*.6,z:p.z,r});
     }
   }
-  const {season,cull} = await plants(scene,patches,foliage,climate==='winter');
+  const {season,setSeason,cull} = await plants(scene,patches,foliage);
+  setSeason(climate);
   // 구역별로 먼저 거르고 같은 종과 같은 해상도의 다발을 한 번에 그린다.
   const counts = [0,0,0];
   for (const patch of patches.values()) {
@@ -118,7 +120,7 @@ export async function create({ scene: garden, camera, season: climate }) {
   }));
   const view = new T.Frustum(), vp = new T.Matrix4(), previous = new T.Matrix4();
   garden.add(scene);
-  return { dewSites, update(dt,t) {
+  return { dewSites, setSeason(s) { setSeason(s); previous.elements.fill(0); }, update(dt,t) {
     season(t);
     camera.updateMatrixWorld();
     vp.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse);

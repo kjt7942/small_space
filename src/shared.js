@@ -4,6 +4,7 @@ export const U = {
   uTime: { value: 0 },
   uWind: { value: 0.35 },                              // 0..1 바람 세기
   uWet: { value: 0.25 },                               // 0..1 젖음(비가 오면 1)
+  uTint: { value: new THREE.Vector3(1, 1, 1) },         // 계절마다 이끼와 풀에 곱하는 빛깔
   uSnow: { value: 0 },                                 // 0..1 서리와 눈
   uAnt: { value: new THREE.Vector4(0, 0, 0, 0.55) },   // xyz 개미, w 풀을 밀어내는 반지름
   uTouch: { value: new THREE.Vector4(0, 0, 0, 0) },    // xyz 손끝이 스친 자리, w 세기 0..1

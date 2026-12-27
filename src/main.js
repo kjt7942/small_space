@@ -19,7 +19,7 @@ const scene = new THREE.Scene(); scene.background = new THREE.Color(); const cam
 const env = await new HDRLoader().loadAsync('tex/env.hdr'); env.mapping = THREE.EquirectangularReflectionMapping; env.wrapS = THREE.RepeatWrapping; scene.environment = env;
 renderer.compile(new THREE.Mesh(new THREE.PlaneGeometry(), new THREE.MeshStandardMaterial()), camera, scene); // 하늘빛 지도를 미리 만들게 한다. 늦게 만들면 모든 셰이더가 그 뒤에서 기다린다
 const post = createPost(renderer, { samples: LOW ? 2 : 4, taps: LOW ? 28 : 56 }), sky = createSky({ scene, renderer }, post), landing = createLand(scene, LOW), water = createWater({ scene, camera }, post, env, sky), air = createAir(scene);
-const kst = () => new Date(Date.now() + 9 * 36e5); const month = kst().getUTCMonth() + 1, season = params.get('season') ?? (month < 3 || month > 11 ? 'winter' : month < 6 ? 'spring' : month < 9 ? 'summer' : 'autumn');
+const kst = () => new Date(Date.now() + 9 * 36e5); const SEASONS = ['auto', 'spring', 'summer', 'autumn', 'winter'], month = kst().getUTCMonth() + 1, native = month < 3 || month > 11 ? 'winter' : month < 6 ? 'spring' : month < 9 ? 'summer' : 'autumn'; let pickedSeason = SEASONS.includes(params.get('season')) ? params.get('season') : 'auto', season = pickedSeason === 'auto' ? native : pickedSeason;
 const ctx = { scene, camera, renderer, season }, parts = [], files = import.meta.glob(['./veg.js', './ant.js', './critters.js', './audio.js', './ui.js']), only = params.get('only')?.split(',');
 let before; for (const n of ['veg', 'ant', 'critters', 'audio', 'ui']) { if (n === 'critters') { await landing; before = new Set(scene.children); } if (!files[`./${n}.js`] || (only && !only.includes(n))) continue; try { ctx[n] = await (await files[`./${n}.js`]()).create(ctx); parts.push(ctx[n]); } catch (e) { if (!import.meta.env.DEV) throw e; console.error(n, e.stack); } }
 const { veg, ant, critters, audio, ui } = ctx, land = await landing; // 땅은 다른 스레드가 셈하는 동안 나머지를 먼저 짓는다
@@ -27,7 +27,6 @@ const { veg, ant, critters, audio, ui } = ctx, land = await landing; // 땅은 �
 // ---- 하루, 계절, 날씨 (한국 시간) ----
 const HOURS = { dawn: 6.6, morning: 8.3, noon: 12.5, dusk: 17.2, night: 22 }, clock = () => { const d = kst(); return d.getUTCHours() + d.getUTCMinutes() / 60; };
 let wantHour = params.get('time'); wantHour = wantHour == null || wantHour === 'now' ? null : HOURS[wantHour] ?? +wantHour; let hour = wantHour ?? clock(), weather = params.get('weather') ?? 'auto', rain = weather === 'rain' ? 1 : 0, wet = rain, shower = 0, nextRain = 420 + Math.random() * 400;
-if (critters) critters.season = season;
 // 이웃과 장난감 차는 셰이더가 많아 첫 화면 뒤로 미룬다. 준비될 때까지 어느 층에도 두지 않아 그려지지 않는다
 const late = []; for (const o of scene.children) if (o.name === 'toy' || !before.has(o)) o.traverse(m => m.isMesh && late.push([m, m.layers.mask]));
 const show = on => { for (const [m, mask] of late) m.layers.mask = on ? mask : 0; };
@@ -59,7 +58,7 @@ if (fixed) { [want.x, want.z, want.d, want.a, want.y] = fixed; Object.assign(vie
 const look = new V3(), ray = new THREE.Raycaster(), hit = new V3(), ndc = new THREE.Vector2();
 function aim(dt) {
   const k = 1 - Math.exp(-dt * 2.2), kf = 1 - Math.exp(-dt * 0.9);
-  if (mode !== 'stay' && ant) { const near = want.d < 7 ? 0.1 : 1.1, dx = ant.pos.x - want.x, dz = ant.pos.z - want.z, l = Math.hypot(dx, dz); if (l > near) { want.x += dx * (1 - near / l); want.z += dz * (1 - near / l); } }
+  if (mode !== 'stay' && ant && !peek) { const near = want.d < 7 ? 0.1 : 1.1, dx = ant.pos.x - want.x, dz = ant.pos.z - want.z, l = Math.hypot(dx, dz); if (l > near) { want.x += dx * (1 - near / l); want.z += dz * (1 - near / l); } }
   if (mode === 'orbit') want.y += dt * 1.6;
   view.x += (want.x - view.x) * kf; view.z += (want.z - view.z) * kf; for (const q of ['d', 'a', 'y']) view[q] += (want[q] - view[q]) * k;
   const r = Math.PI / 180, breathe = mode === 'stay' && fixed ? 0 : Math.sin(U.uTime.value * 0.23) * 0.25, a = (view.a + breathe) * r, y = (view.y + breathe * 0.7) * r, gy = Math.max(G.height(view.x, view.z), G.WATER_Y);
@@ -79,15 +78,28 @@ function tap(cx, cy) {
   if (c) { c.poke(); return; }
   const d = pearls.find(q => q.state === 'rest' && nearRay(q.m.position, Math.max(q.r * 1.5, away(q.m.position) * 0.014))); if (d) return fetchDew(d);
   if (nearRay(wellPos, G.WELL.r)) return carrying ? pour() : ant.walkTo(G.WELL.x + 0.3, G.WELL.z + G.WELL.r + 0.6);
+  const at = y => { const o = ray.ray.origin, d = ray.ray.direction; return hit.copy(d).multiplyScalar((y - o.y) / d.y).add(o); }; // 시선이 그 높이에서 닿는 곳
+  if (p && G.height(p.x, p.z) < G.WATER_Y - 0.06) { const b = at(G.BRIDGE.y); if (!G.onBridge(b.x, b.z)) { const w = at(G.WATER_Y); ripple(w.x, w.z, 1); audio?.drop(w, 0.3); critters?.fish.scare(w.x, w.z); return; } } // 물을 건드리면 물결이 일고 송사리가 흩어진다
   if (p) { errand++; ant.walkTo(p.x, p.z, carrying ? () => pour() : undefined); }
 }
+let peek = null, onLog = 0;
+/** 다리 위에 멈춰 서면 물속을 들여다본다. 다리를 떠나거나 손으로 시점을 바꾸면 그만둔다 */
+function peer(dt) {
+  if (!ant || fixed || !started) return; const on = G.onBridge(ant.pos.x, ant.pos.z); onLog = on && ant.pos.distanceTo(peer.was) < 0.002 ? onLog + dt : 0; peer.was.copy(ant.pos);
+  if (!peek && onLog > 0.9 && mode === 'follow' && !peer.done) { peek = { d: want.d, a: want.a, y: want.y }; Object.assign(want, { d: Math.min(want.d, 6.8), a: 58, y: 0 }); }
+  if (peek && on) { const f = critters?.fish.fish[0]; if (f) ant.lookAt(peer.eye.set(f.x, f.y, f.z)); want.x = (ant.pos.x + G.BRIDGE.x) / 2; want.z = G.BRIDGE.z + 0.95; }
+  if (!on) { if (peek) { Object.assign(want, peek); ant.lookAt(null); peek = null; } peer.done = false; }
+}
+peer.eye = new V3(); peer.was = new V3(); const free = () => { if (peek) { peek = null; peer.done = true; ant.lookAt(null); } };
 const fingers = new Map(); let moved = 0, pinch = 0, touchAt = null, touchK = 0;
-const wake = () => { idle = 0; wanderAt = 24; };
+let led = false; const wake = () => { idle = 0; wanderAt = 24; led = true; };
+/** 물멍: 들여다보는 중이거나 손수 개울가에 와 있으면 개미가 혼자 떠나지 않는다 */
+const gazing = () => !!peek || (led && G.lineDist(G.lines.brook, view.x, view.z) < 3.4);
 canvas.addEventListener('pointerdown', e => { wake(); fingers.set(e.pointerId, { x: e.clientX, y: e.clientY }); try { canvas.setPointerCapture(e.pointerId); } catch {} moved = 0; pinch = 0; });
 canvas.addEventListener('pointermove', e => {
   const f = fingers.get(e.pointerId), dx = f ? e.clientX - f.x : e.movementX, dy = f ? e.clientY - f.y : e.movementY; if (f) { f.x = e.clientX; f.y = e.clientY; moved += Math.abs(dx) + Math.abs(dy); }
-  if (fingers.size === 2) { const [a, b] = [...fingers.values()], l = Math.hypot(a.x - b.x, a.y - b.y); if (pinch) want.d = clamp(want.d * pinch / l, 3.2, 34); pinch = l; moved = 99; return; }
-  if (f && moved > 7) { want.y -= dx * 0.22; want.a = clamp(want.a + dy * 0.16, 7, 68); if (mode === 'orbit') mode = 'follow'; }
+  if (fingers.size === 2) { const [a, b] = [...fingers.values()], l = Math.hypot(a.x - b.x, a.y - b.y); free(); if (pinch) want.d = clamp(want.d * pinch / l, 3.2, 34); pinch = l; moved = 99; return; }
+  if (f && moved > 7) { free(); want.y -= dx * 0.22; want.a = clamp(want.a + dy * 0.16, 7, 68); if (mode === 'orbit') mode = 'follow'; }
   if (!f || e.pointerType !== 'mouse') { const p = ground(e.clientX, e.clientY); if (p) { if (touchAt) { const v = Math.min(1, Math.hypot(p.x - touchAt.x, p.z - touchAt.z) * 1.4); if (v > 0.04 && G.mossMask(p.x, p.z) > 0.3) stroke(p, v); touchAt.copy(p); } else touchAt = p.clone(); } } // 손끝이 이끼를 쓰다듬는다
 });
 let lastRustle = 0;
@@ -98,20 +110,27 @@ function stroke(p, v) {
 }
 const up = e => { const one = fingers.size === 1; fingers.delete(e.pointerId); if (e.type === 'pointerup' && one && moved < 8 && started) tap(e.clientX, e.clientY); if (e.pointerType !== 'mouse') touchAt = null; };
 canvas.addEventListener('pointerup', up); canvas.addEventListener('pointercancel', up); canvas.addEventListener('contextmenu', e => e.preventDefault());
-canvas.addEventListener('wheel', e => { e.preventDefault(); wake(); want.d = clamp(want.d * Math.exp(e.deltaY * 0.0011), 3.2, 34); if (want.d < 7) want.a = Math.min(want.a, 20); }, { passive: false });
+canvas.addEventListener('wheel', e => { e.preventDefault(); wake(); free(); want.d = clamp(want.d * Math.exp(e.deltaY * 0.0011), 3.2, 34); if (want.d < 7) want.a = Math.min(want.a, 20); }, { passive: false });
 const keys = new Set(); let steerAt = 0;
 addEventListener('keydown', e => { if (e.target.closest?.('button,input') || e.ctrlKey || e.metaKey) return; wake(); keys.add(e.code); const cyc = (o, v) => o[(o.indexOf(v) + 1) % o.length];
   if (e.code === 'Home') { Object.assign(want, HOME); mode = 'follow'; } if (e.code === 'KeyM') mode = cyc(['follow', 'stay', 'orbit'], mode); if (e.code === 'KeyR') setWeather(cyc(['auto', 'rain', 'clear'], weather));
-  if (e.code === 'KeyL') wantHour = { null: 8.3, 8.3: 12.5, 12.5: 17.2, 17.2: 22, 22: null }[wantHour] ?? null; if (e.code === 'KeyP') photo(); if (e.code === 'F11') { e.preventDefault(); full(); } sync(); });
+  if (e.code === 'KeyL') wantHour = { null: 8.3, 8.3: 12.5, 12.5: 17.2, 17.2: 22, 22: null }[wantHour] ?? null; if (e.code === 'KeyN') setSeason(cyc(SEASONS, pickedSeason)); if (e.code === 'KeyP') photo(); if (e.code === 'F11') { e.preventDefault(); full(); } sync(); });
 addEventListener('keyup', e => keys.delete(e.code)); addEventListener('blur', () => keys.clear());
 function steer(t) { const x = (keys.has('KeyD') || keys.has('ArrowRight')) - (keys.has('KeyA') || keys.has('ArrowLeft')), z = (keys.has('KeyS') || keys.has('ArrowDown')) - (keys.has('KeyW') || keys.has('ArrowUp')); if (keys.has('KeyQ')) want.y -= 0.6; if (keys.has('KeyE')) want.y += 0.6; if (!ant) return;
   if (x || z) { if (t > steerAt) { steerAt = t + 0.14; errand++; const y = view.y * Math.PI / 180, l = Math.hypot(x, z) * 0.8; ant.walkTo(ant.pos.x + (x * Math.cos(y) + z * Math.sin(y)) / l, ant.pos.z + (z * Math.cos(y) - x * Math.sin(y)) / l); } } else if (steerAt) { steerAt = 0; ant.stop(); } }
 
 // ---- 화면 단추 ----
 const full = () => document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen?.(), setWeather = v => { weather = v; shower = 0; };
-const sync = () => ui?.set?.({ time: Object.keys(HOURS).find(k => HOURS[k] === wantHour) ?? 'now', weather, camera: mode }); let sleepAt = 0, shooting = false;
+let turning = 0;
+/** 화면을 잠깐 덮은 사이에 계절을 갈아 끼운다. 새로 심는 것의 셰이더까지 준비되면 걷는다 */
+async function setSeason(v) {
+  pickedSeason = v; sync(); const id = ++turning; ui?.fade?.(1); await new Promise(r => setTimeout(r, 480)); if (id !== turning) return;
+  season = ctx.season = v === 'auto' ? native : v; veg?.setSeason(season); if (critters) critters.season = season; U.uSnow.value = season === 'winter' ? num('snow', 0.42) : 0;
+  step(0); await post.warm(scene, camera); if (id === turning) ui?.fade?.(0);
+}
+const sync = () => ui?.set?.({ time: Object.keys(HOURS).find(k => HOURS[k] === wantHour) ?? 'now', season: pickedSeason, weather, camera: mode }); let sleepAt = 0, shooting = false;
 if (ui) Object.assign(ui.on, { start: () => { started = true; audio?.start(); want.d = HOME.d; want.a = HOME.a; want.y = HOME.y; if (!save.hello) { save.hello = 1; store(); setTimeout(() => ui.hint?.('땅을 누르면 개미가 걸어가요'), 5000); setTimeout(() => ui.hint?.('맑은 이슬을 누르면 우물로 날라요'), 14000); } },
-  time: v => { wantHour = HOURS[v] ?? null; }, weather: setWeather, camera: v => { mode = v; }, volume: v => audio?.setVolume(v), photo: () => photo(), sleep: m => { sleepAt = m ? performance.now() + m * 6e4 : 0; }, fullscreen: full });
+  time: v => { wantHour = HOURS[v] ?? null; }, season: setSeason, weather: setWeather, camera: v => { mode = v; }, volume: v => audio?.setVolume(v), photo: () => photo(), sleep: m => { sleepAt = m ? performance.now() + m * 6e4 : 0; }, fullscreen: full });
 if (started) { ui?.title?.(false); Object.assign(view, fixed ? {} : HOME); } else ui?.title?.(true); sync();
 if (ant && audio) ant.onStep = (p, s, v) => audio.step(p, s, v);
 async function photo() { // 멈춘 순간을 160번 쌓아 4K 한 장으로
@@ -133,7 +152,7 @@ function step(dt) {
   if ((nextRain -= dt) < 0) { nextRain = (season === 'summer' ? 480 : 900) + Math.random() * 200; if (season !== 'winter') shower = 40; } shower = Math.max(0, shower - dt);
   const wantRain = weather === 'rain' ? 1 : weather === 'clear' ? 0 : shower > 0 ? 1 : 0; rain += clamp(wantRain - rain, -dt / 7, dt / 5); wet += (Math.max(rain, 0.16) - wet) * (1 - Math.exp(-dt / (rain > wet ? 6 : 40))); const snowing = season === 'winter' ? num('snow', 0.55) * (1 - rain) : 0;
   U.uWet.value = wet; U.uSnow.value += ((season === 'winter' ? num('snow', 0.42) * (1 - rain * 0.7) : 0) - U.uSnow.value) * Math.min(1, dt * (t < 1 ? 9 : 0.2)); U.uWind.value = 0.3 + 0.22 * Math.sin(t * 0.11) + 0.12 * Math.sin(t * 0.37) + rain * 0.2; touchK -= dt; if (touchK < 0) U.uTouch.value.w *= Math.exp(-dt * 2.2);
-  if (ant) { U.uAnt.value.set(ant.pos.x, ant.pos.y, ant.pos.z, 0.55); if (started && idle > wanderAt && !carrying) { wanderAt = idle + 14 + Math.random() * 16; const free = pearls.filter(p => p.state === 'rest' && p.k > 0.9).sort((a, b) => a.m.position.distanceTo(ant.pos) - b.m.position.distanceTo(ant.pos)); if (free.length && Math.random() < 0.6) fetchDew(free[0]); else { const p = G.lines[Math.random() < 0.65 ? 'path' : 'trail'], q = p[Math.floor((0.15 + Math.random() * 0.6) * p.length)]; ant.walkTo(q[0], q[1]); } } }
+  if (ant) { U.uAnt.value.set(ant.pos.x, ant.pos.y, ant.pos.z, 0.55); if (started && idle > wanderAt && !carrying && !gazing()) { led = false; wanderAt = idle + 14 + Math.random() * 16; const free = pearls.filter(p => p.state === 'rest' && p.k > 0.9).sort((a, b) => a.m.position.distanceTo(ant.pos) - b.m.position.distanceTo(ant.pos)); if (free.length && Math.random() < 0.6) fetchDew(free[0]); else { const p = G.lines[Math.random() < 0.65 ? 'path' : 'trail'], q = p[Math.floor((0.15 + Math.random() * 0.6) * p.length)]; if (!G.onBridge(q[0], q[1])) ant.walkTo(q[0], q[1]); } } }
   if (audio?.state) Object.assign(audio.state, { rain, hour, wind: U.uWind.value, season });
   for (const p of parts) p.update?.(dt, t);
   // 이슬
@@ -141,7 +160,7 @@ function step(dt) {
   if (n % 6 === 0) { let any = false; sites.forEach((s, i) => { if (s.k < 1) { s.k = Math.min(1, s.k + dt * 6 * (0.016 + rain * 0.12)); setDew(s, i); any = true; } }); if (any) water.dew.instanceMatrix.needsUpdate = true; }
   for (let i = falls.length; i--;) { const f = falls[i], p = f.m.position; f.v += dt * 9; p.y -= f.v * dt; f.m.scale.set(f.r * 0.85, f.r * 1.2, f.r * 0.85); const wetGround = G.height(p.x, p.z) < G.WATER_Y; if (p.y < Math.max(G.height(p.x, p.z), G.WATER_Y)) { if (wetGround) ripple(p.x, p.z, 0.6); audio?.drop(p, clamp(f.r * 3, 0.1, 0.6)); scene.remove(f.m); falls.splice(i, 1); } }
   level += (save.well / FULL - level) * Math.min(1, dt * 0.8); { const s = 0.6 + level * 0.32, [r, y] = land.prof(s); water.pool.position.set(G.WELL.x, land.wellY + y + 0.09, G.WELL.z); water.pool.scale.set(Math.max(0.1, r - 0.06), 1, Math.max(0.1, r - 0.06)); wellPos.y = water.pool.position.y; }
-  sky.update(hour, rain, dt); air.update(sky, rain, snowing, season); water.update(rain); aim(dt);
+  sky.update(hour, rain, dt); air.update(sky, rain, snowing, season); water.update(rain); peer(dt); aim(dt);
   if (sleepAt) { const left = (sleepAt - performance.now()) / 1000, k = clamp(1 - left / 12, 0, 1); post.S.dark.value = k; audio?.setVolume && left < 12 && audio.fade?.(1 - k); if (left < -2) { sleepAt = 0; } } post.S.time.value = t;
 }
 function frame(now) {

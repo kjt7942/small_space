@@ -85,7 +85,7 @@ function wood(radius,length,detail) {
   return g.finish();
 }
 
-export async function plants(scene,patches,foliage,winter) {
+export async function plants(scene,patches,foliage) {
   const rand=rng(713), batches=new Map(), obj=new T.Object3D();
   const dry=new T.MeshStandardMaterial({vertexColors:true,side:T.DoubleSide,roughness:.91});
   const green=foliage(), capsule=spore(), liver=liverwort();
@@ -101,6 +101,7 @@ export async function plants(scene,patches,foliage,winter) {
     batches.get(g).items.push([obj.matrix.clone(),new T.Color(color)]);
   };
 
+  const lush=new Map();
   const scans=await new GLTFLoader().loadAsync('mdl/moss_scans.glb');
   for(const name of ['fern_02','celandine_01']) {
     const [map,normalMap]=await Promise.all(['Leaf','nor_gl'].map(s=>loadTex('tex/veg_'+name+'_'+s+'.webp',false)));
@@ -121,10 +122,13 @@ export async function plants(scene,patches,foliage,winter) {
       // 뿌리가 밖에 있어도 긴 고사리 잎이 우물 안으로 뻗는 것을 막는다.
       const radius=size*(fern?.54:.17);
       if([WELL,TOY,BUTTON].some(o=>Math.hypot(x-o.x,z-o.z)<o.r+radius)) continue;
-      if(winter && i%3!==0) continue;
-      put(variants[i%variants.length].geometry,mat,x,height(x,z)-.04,z,size,0xd9ddb7);
+      // 셋 중 둘은 겨울에 진다. 따로 끌 수 있게 다른 묶음으로 둔다
+      const base=variants[i%variants.length].geometry;
+      if(i%3 && !lush.has(base)) lush.set(base,base.clone());
+      put(i%3?lush.get(base):base,mat,x,height(x,z)-.04,z,size,0xd9ddb7);
     }
   }
+  const lost=new Set(lush.values()); let bare=false;
   const tufts=[], caps=[], leaves=[], sticks=[];
   for(const {items} of patches.values()) for(const [matrix] of items) {
     const {x,y,z}=new T.Vector3().setFromMatrixPosition(matrix);
@@ -162,12 +166,13 @@ export async function plants(scene,patches,foliage,winter) {
     items.forEach(([matrix,color],i)=>{mesh.setMatrixAt(i,matrix);mesh.setColorAt(i,color);});
     mesh.castShadow=mesh.receiveShadow=true;
     scene.add(mesh);
-    if(items.length<4) continue;
+    if(items.length<4) { if(lost.has(geometry)) culled.push(()=>{mesh.visible=!bare;}); continue; }
     geometry.computeBoundingSphere();
     mesh.frustumCulled=false;
     const spheres=items.map(([matrix])=>geometry.boundingSphere.clone().applyMatrix4(matrix));
     culled.push(view=>{
       mesh.count=0;
+      if(bare && lost.has(geometry)) { mesh.visible=false; return; }
       items.forEach(([matrix,color],i)=>{
         if(!view.intersectsSphere(spheres[i])) return;
         mesh.setMatrixAt(mesh.count,matrix);
@@ -177,5 +182,6 @@ export async function plants(scene,patches,foliage,winter) {
       mesh.instanceMatrix.needsUpdate=mesh.instanceColor.needsUpdate=true;
     });
   }
-  return { season:garden(scene,tufts,caps,leaves,sticks,winter), cull:view=>culled.forEach(fn=>fn(view)) };
+  const beds=garden(scene,tufts,caps,leaves,sticks);
+  return { season:beds.update, setSeason(s) { bare=s==='winter'; beds.setSeason(s); }, cull:view=>culled.forEach(fn=>fn(view)) };
 }

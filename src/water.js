@@ -20,10 +20,11 @@ export function createWater({ scene, camera }, post, env, sky) {
         for(int i=0;i<${RIP};i++){ float t=uTime-rip[i].z; if(t<3.5){ float r=distance(p,rip[i].xy), w=r-t*1.15; a+=sin(w*17.)*exp(-w*w*14.)*exp(-t*1.4)*rip[i].w*.035; } }
         if(uRain>.02) for(int k=0;k<2;k++){ vec2 q=p*1.7+float(k)*3.7, c=floor(q); float s=h1(c+float(k)*9.), t=fract(uTime*(.8+s*.5)+s*7.); vec2 o=vec2(h1(c+floor(uTime*(.8+s*.5)+s*7.)),h1(c+5.3+floor(uTime*(.8+s*.5)+s*7.)))*.5+.25; float w=distance(fract(q),o)-t*.42; a+=sin(w*28.)*exp(-w*w*170.)*(1.-t)*.009*uRain; }
         return a; }
+      float caustic(vec2 q){ q=mod(q*3.1,6.2832)-250.; vec2 i=q; float c=1., t=uTime*.55; for(int k=0;k<4;k++){ float s=t*(1.-3.5/float(k+1)); i=q+vec2(cos(s-i.x)+sin(s+i.y),sin(s-i.y)+cos(s+i.x)); c+=1./length(vec2(q.x/(sin(i.x+s)/.005),q.y/(cos(i.y+s)/.005))); } c=1.17-pow(c/4.,1.4); return pow(abs(c),8.)*1.5; } // 물결이 모은 햇살 그물무늬
       void main(){ if(vD<=0.) discard; vec2 p=vW.xz; float e=.02, h=H(p); vec3 n=normalize(vec3(h-H(p+vec2(e,0.)),e,h-H(p+vec2(0.,e)))); vec3 v=normalize(vW-cameraPosition);
         float f=.05+.95*pow(1.-max(dot(-v,n),0.),4.); vec3 r=reflect(v,n); r.y=abs(r.y); vec2 s=gl_FragCoord.xy/res;
-        vec3 under=texture2D(tBack,s+n.xz*vec2(.026,-.026)*min(vD*2.,1.)).rgb; under*=exp(-vD*vec3(2.6,1.5,2.0)); under+=vec3(.02,.04,.028)*envK*vD;
-        vec3 c=mix(under,env(r)*.62,f); c+=uSunColor*pow(max(dot(r,uSunDir),0.),900.)*9.*(1.-uRain*.85)+uSunColor*pow(max(dot(r,uSunDir),0.),60.)*.06;
+        vec3 under=texture2D(tBack,s+n.xz*vec2(.015,-.015)*min(vD*2.,1.)).rgb; float lit=dot(under,vec3(.3,.6,.1)); under*=1.+caustic(p*1.5+n.xz*.12)*smoothstep(.05,.35,lit)*min(uSunColor.r,1.)*smoothstep(.02,.25,vD)*(1.-uRain*.7); under*=exp(-vD*vec3(1.25,.92,1.08)); under+=vec3(.02,.04,.028)*envK*vD;
+        vec3 c=mix(under,min(env(r),envK*.8)*.62,f); c+=uSunColor*pow(max(dot(r,uSunDir),0.),2600.)*2.6*(1.-uRain*.85)+uSunColor*pow(max(dot(r,uSunDir),0.),60.)*.02;
         gl_FragColor=vec4(c,smoothstep(0.,.07,vD)); }` });
   // 물길 띠: 가장자리가 땅에 잠기는 넓은 격자
   const nx = 150, nz = 420, pos = [], dep = [], flow = [], idx = [], L = G.lines.brook;
@@ -48,6 +49,6 @@ export function createWater({ scene, camera }, post, env, sky) {
   const ball = new THREE.SphereGeometry(1, 28, 20), dew = new THREE.InstancedMesh(new THREE.SphereGeometry(1, 16, 12), dewMat, 700); dew.count = 0; dew.frustumCulled = false; dew.castShadow = false; dew.layers.set(2); scene.add(dew);
   return {
     pool, dew, brook, newDrop: () => { const m = new THREE.Mesh(ball, dewMat); m.layers.set(2); scene.add(m); return m; }, shared,
-    update(rain) { post.S && shared.res.value.set(post.behind.width * 2, post.behind.height * 2); shared.envK.value = Math.max(scene.environmentIntensity, 0.02) * 1.15; shared.uRain.value = rain; },
+    update(rain) { post.S && shared.res.value.set(post.behind.width, post.behind.height); shared.envK.value = Math.max(scene.environmentIntensity, 0.02) * 1.15; shared.uRain.value = rain; },
   };
 }

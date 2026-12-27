@@ -46,7 +46,7 @@ function chestnutKit() {
     g.setAttribute('color', new THREE.BufferAttribute(col, 3)); spines.push(g.applyMatrix4(new THREE.Matrix4().compose(d.multiplyScalar(0.71), new THREE.Quaternion().setFromUnitVectors(up, lean), V(1, h, 1))));
   }
   return mergeGeometries([husk, lining, edge, ...spines]); };
-  const burr = burrGeo(40, 72, 2600, 0.0125), inner = [-1, 1].map(s => nut.clone().scale(0.5, 0.56, 0.5).rotateX(s > 0 ? 0 : PI).rotateX(s > 0 ? 0 : -PI).rotateY(s > 0 ? 0 : PI).rotateX(s * 0.16).translate(0, 0.2, s * 0.24));
+  const burr = burrGeo(40, 72, 5600, 0.0085), inner = [-1, 1].map(s => nut.clone().scale(0.5, 0.56, 0.5).rotateX(s > 0 ? 0 : PI).rotateX(s > 0 ? 0 : -PI).rotateY(s > 0 ? 0 : PI).rotateX(s * 0.16).translate(0, 0.2, s * 0.24));
   return {
     shell: new THREE.MeshPhysicalMaterial({ map, roughnessMap: shine, clearcoatMap: shine, bumpMap: bump, bumpScale: 1.1, roughness: 1, clearcoat: 1, clearcoatRoughness: 0.12 }), dry: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85, side: THREE.DoubleSide }),
     burrGeo, small: (nu, nv) => surface(nu, nv, (u, v) => [...nutPoint(u, v), C(0xffffff), v, u]), nut, fuzz, nutLift: lifts([nut]), burr, inner: mergeGeometries(inner), burrLift: lifts([burr]),
@@ -95,6 +95,7 @@ function roller(kind, lift, yaw, fill) {
   return { g, r, tick(t, side = t * 0.5) { const a = -side / r; roll.rotation.z = a; axis.position.y = liftAt(lift, a) * r; } };
 }
 // 바닥에 떨어져 있는 밤송이와 알밤 (world.js가 여러 개를 한꺼번에 놓는다)
+export function openBurr() { nuts ??= chestnutKit(); return nuts; } // 가까이서 보는 밤송이와 알밤
 export function fallenNuts(fine) {
   nuts ??= chestnutKit(); const k = nuts, nut = k.small(fine ? 26 : 12, fine ? 34 : 16), inside = mergeGeometries([-1, 1].map(s => nut.clone().scale(0.5, 0.56, 0.5).rotateY(s > 0 ? 0 : PI).rotateX(s * 0.16).translate(0, 0.2, s * 0.24)));
   return { nut, inside, burr: k.burrGeo(fine ? 18 : 8, fine ? 32 : 16, fine ? 900 : 260, fine ? 0.017 : 0.03), shell: k.shell, dry: k.dry };

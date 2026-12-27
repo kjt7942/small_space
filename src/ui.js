@@ -7,6 +7,13 @@ const TIMES = [
   { id: 'dusk', label: '해질녘' },
   { id: 'night', label: '밤' },
 ];
+const SEASONS = [
+  { id: 'auto', label: '제철', icon: 'season' },
+  { id: 'spring', label: '봄' },
+  { id: 'summer', label: '여름' },
+  { id: 'autumn', label: '가을' },
+  { id: 'winter', label: '겨울' },
+];
 const WEATHERS = [
   { id: 'auto', label: '자연' },
   { id: 'rain', label: '비' },
@@ -25,6 +32,11 @@ const ICON = {
   noon: '<circle cx="12" cy="12" r="4"/><path d="M12 4v2M12 18v2M4 12h2M18 12h2M6.3 6.3l1.4 1.4M16.3 16.3l1.4 1.4M17.7 6.3l-1.4 1.4M7.7 16.3l-1.4 1.4"/>',
   dusk: '<path d="M4 16.5h16M7.5 16.5a4.5 4.5 0 0 1 9 0M12 8.5v2M5 19.5h14"/>',
   night: '<path d="M17.5 14.5A6.5 6.5 0 0 1 9.5 6.5a6.5 6.5 0 1 0 8 8Z"/>',
+  season: '<path d="M12 20V9M12 13c-4 0-6-2.2-6-6 4 0 6 2.2 6 6ZM12 11c0-3.4 1.9-5.4 5.6-5.6 0 3.600-1.900 5.600-5.600 5.600Z"/>',
+  spring: '<circle cx="12" cy="12" r="1.7"/><path d="M12 10.300c-2.600-2.200-1.900-5.300 0-5.800 1.900.5 2.600 3.600 0 5.800M13.600 11.500c1.300-3.200 4.400-3.500 5.500-1.800.1 2-2.600 3.500-5.500 1.800M13 13.400c3.400.2 4.700 3.100 3.400 4.700-1.900.7-4.200-1.400-3.400-4.700M11 13.400c.8 3.300-1.500 5.400-3.400 4.700-1.300-1.600 0-4.500 3.400-4.700M10.400 11.500c-2.900 1.700-5.600.2-5.500-1.800 1.100-1.700 4.200-1.400 5.500 1.800"/>',
+  summer: '<path d="M6 18C5 10 9.500 5.500 18.500 5.500 18.500 14.500 14 19 6 18ZM6 18l7-7"/>',
+  autumn: '<path d="M12 20v-5M12 15l-4.500 1 .8-2.600L4.500 11l2.600-.8L6.500 7l3 1.500L12 4l2.500 4.500 3-1.500-.6 3.200 2.600.8-3.800 2.400.8 2.600Z"/>',
+  winter: '<path d="M12 4v16M5.100 8l13.800 8M18.900 8 5.100 16M10 5.500l2 2 2-2M10 18.500l2-2 2 2"/>',
   auto: '<path d="M4 10.5c3-2 6-2 9 0s5 2 7 0M4 14.5c3-1.8 6-1.8 9 0s5 1.8 7 0"/>',
   rain: '<path d="M6.5 12.5a4 4 0 0 1 .8-7.9A5 5 0 0 1 17 6.5a3.2 3.2 0 0 1 .5 6.3H6.5Z"/><path d="M9 15.5l-1 3M13 15.5l-1 3M16.5 15.5l-1 3"/>',
   clear: '<circle cx="12" cy="12" r="4.2"/><path d="M12 4.5v2M12 17.5v2M4.5 12h2M17.5 12h2"/>',
@@ -54,6 +66,7 @@ export async function create(ctx = {}) {
   const on = {
     start: null,
     time: null,
+    season: null,
     weather: null,
     camera: null,
     volume: null,
@@ -64,6 +77,7 @@ export async function create(ctx = {}) {
 
   const st = {
     time: 'now',
+    season: 'auto',
     weather: 'auto',
     camera: 'follow',
     volume: 0.85,
@@ -112,6 +126,7 @@ export async function create(ctx = {}) {
   barEl.innerHTML = `
     <div class="ss-bar-inner">
       <button type="button" class="ss-btn" data-act="time"></button>
+      <button type="button" class="ss-btn" data-act="season"></button>
       <button type="button" class="ss-btn" data-act="weather"></button>
       <button type="button" class="ss-btn" data-act="camera"></button>
       <span class="ss-sep" aria-hidden="true"></span>
@@ -126,6 +141,7 @@ export async function create(ctx = {}) {
     </div>`;
 
   const btnTime = barEl.querySelector('[data-act="time"]');
+  const btnSeason = barEl.querySelector('[data-act="season"]');
   const btnWeather = barEl.querySelector('[data-act="weather"]');
   const btnCamera = barEl.querySelector('[data-act="camera"]');
   const btnMute = barEl.querySelector('[data-act="mute"]');
@@ -141,6 +157,11 @@ export async function create(ctx = {}) {
     btnTime.innerHTML = `${svg(tObj.id)}<span>${tObj.label}</span>`;
     btnTime.setAttribute('aria-label', `시간: ${tObj.label}, 눌러서 바꾸기`);
     btnTime.dataset.active = String(tObj.id !== 'now');
+
+    const sObj = SEASONS.find(x => x.id === st.season) || SEASONS[0];
+    btnSeason.innerHTML = `${svg(sObj.icon ?? sObj.id)}<span>${sObj.label}</span>`;
+    btnSeason.setAttribute('aria-label', `계절: ${sObj.label}, 눌러서 바꾸기`);
+    btnSeason.dataset.active = String(sObj.id !== 'auto');
 
     const wObj = WEATHERS.find(x => x.id === st.weather) || WEATHERS[0];
     btnWeather.innerHTML = `${svg(wObj.id)}<span>${wObj.label}</span>`;
@@ -202,6 +223,14 @@ export async function create(ctx = {}) {
     renderControls();
     showBar(4.0);
     on.time?.(st.time);
+  });
+
+  btnSeason.addEventListener('click', () => {
+    const idx = (SEASONS.findIndex(x => x.id === st.season) + 1) % SEASONS.length;
+    st.season = SEASONS[idx].id;
+    renderControls();
+    showBar(4.0);
+    on.season?.(st.season);
   });
 
   btnWeather.addEventListener('click', () => {
@@ -323,6 +352,7 @@ export async function create(ctx = {}) {
   function set(next = {}) {
     if (!next || typeof next !== 'object') return;
     if (next.time !== undefined) st.time = next.time;
+    if (next.season !== undefined) st.season = next.season;
     if (next.weather !== undefined) st.weather = next.weather;
     if (next.camera !== undefined) st.camera = next.camera;
     if (next.volume !== undefined) {

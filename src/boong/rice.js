@@ -51,6 +51,6 @@ export function tray(fine) {
 // 개구리밥: 잎 두세 장이 붙은 것이 물 위에 흩어져 뜬다
 export function duckweed(v) {
   const r = random(51 + v * 13), b = new Builder(), up = V(0, 1, 0);
-  for (let i = 0; i < 46; i++) { const a = r() * TAU, d = 0.75 * r() ** 0.7, x = Math.cos(a) * d, z = Math.sin(a) * d * 0.7, c = mix([0.16, 0.27, 0.04], [0.36, 0.46, 0.10], r()); for (let k = 0, m = 2 + (i % 2); k < m; k++) { const q = a + k / m * TAU, R = between(r, 0.022, 0.036), o = V(x + Math.cos(q) * R, 0.004 * r(), z + Math.sin(q) * R), mid = b.vert(o, up, 0.2, 0, c, [0, 0, 0.2, 0.42]), ring = Array.from({ length: 7 }, (_, j) => b.vert(o.clone().add(V(Math.cos(j / 7 * TAU) * R, 0, Math.sin(j / 7 * TAU) * R)), up, 0.2, 0, c.map(t => t * 0.8), [0, 0, 0.2, 0.42])); ring.forEach((e, j) => b.idx.push(mid, ring[(j + 1) % 7], e)); } }
+  for (let i = 0; i < 46; i++) { const a = r() * TAU, d = 0.75 * r() ** 0.7, x = Math.cos(a) * d, z = Math.sin(a) * d * 0.7, c = mix([0.09, 0.17, 0.025], [0.21, 0.30, 0.05], r()); for (let k = 0, m = 2 + (i % 2); k < m; k++) { const q = a + k / m * TAU, R = between(r, 0.022, 0.036), o = V(x + Math.cos(q) * R, 0.004 * r(), z + Math.sin(q) * R), mid = b.vert(o, up, 0.2, 0, c, [0, 0, 0.2, 0.12]), ring = Array.from({ length: 14 }, (_, j) => b.vert(o.clone().add(V(Math.cos(j / 14 * TAU) * R, 0, Math.sin(j / 14 * TAU) * R)), up, 0.2, 0, c.map(t => t * 0.8), [0, 0, 0.2, 0.12])); ring.forEach((e, j) => b.idx.push(mid, ring[(j + 1) % 14], e)); } }
   return b.build();
 }
