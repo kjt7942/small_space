@@ -101,7 +101,7 @@ canvas.addEventListener('pointermove', e => {
   const f = fingers.get(e.pointerId), dx = f ? e.clientX - f.x : e.movementX, dy = f ? e.clientY - f.y : e.movementY; if (f) { f.x = e.clientX; f.y = e.clientY; moved += Math.abs(dx) + Math.abs(dy); }
   if (fingers.size === 2) { const [a, b] = [...fingers.values()], l = Math.hypot(a.x - b.x, a.y - b.y); free(); if (pinch) want.d = clamp(want.d * pinch / l, 3.2, 34); pinch = l; moved = 99; return; }
   if (f && moved > 7) { free(); want.y -= dx * 0.22; want.a = clamp(want.a + dy * 0.16, 7, 68); if (mode === 'orbit') mode = 'follow'; }
-  if (!f || e.pointerType !== 'mouse') { const p = ground(e.clientX, e.clientY); if (p) { if (touchAt) { const v = Math.min(1, Math.hypot(p.x - touchAt.x, p.z - touchAt.z) * 1.4); if (v > 0.04 && G.mossMask(p.x, p.z) > 0.3) stroke(p, v); touchAt.copy(p); } else touchAt = p.clone(); } } // 손끝이 이끼를 쓰다듬는다
+  if (e.pointerType !== 'mouse') { const p = ground(e.clientX, e.clientY); if (p) { if (touchAt) { const v = Math.min(1, Math.hypot(p.x - touchAt.x, p.z - touchAt.z) * 1.4); if (v > 0.04 && G.mossMask(p.x, p.z) > 0.3) stroke(p, v); touchAt.copy(p); } else touchAt = p.clone(); } } // 손끝이 이끼를 쓰다듬는다
 });
 let lastRustle = 0;
 function stroke(p, v) {

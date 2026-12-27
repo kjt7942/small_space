@@ -1,4 +1,4 @@
-"""실제 조작 점검: 땅 누르기, 이슬 나르기, 쓰다듬기, 사진. python tools/play.py [walk|dew|photo ...] (서버 5212)"""
+"""실제 조작 점검: 땅 누르기, 이슬 나르기, 마우스 올리기, 사진. python tools/play.py [walk|dew|photo ...] (서버 5212)"""
 import sys
 from pathlib import Path
 from playwright.sync_api import sync_playwright
@@ -12,7 +12,7 @@ with sync_playwright() as p:
         d = lambda q: ((q[0] - 1) ** 2 + (q[2] - 6) ** 2) ** .5; assert d(c) < d(a) - 1, ('안 걸음', a, c); print('걷기 ok', round(d(a), 2), '->', round(d(c), 2))
         k = g.evaluate('__garden.water.dew.count'); g.mouse.move(700, 200)
         for i in range(30): g.mouse.move(500 + i * 9, 300 + (i % 5) * 12)
-        print('쓰다듬기 세기', round(g.evaluate('__garden.U.uTouch.value.w'), 2), '이슬', k); assert g.evaluate('__garden.U.uTouch.value.w') > 0.03
+        w = g.evaluate('__garden.U.uTouch.value.w'); assert w == 0, ('마우스를 올렸을 뿐인데 잎이 밀림', w); print('마우스를 올려도 잎이 그대로 ok, 이슬', k)
     if 'dew' in jobs:
         n = g.evaluate('__garden.save.well+__garden.save.full*12'); x, y = g.evaluate('()=>{' + at + 'const q=__garden.pearls.map(p=>({p,d:p.m.position.distanceTo(__garden.ctx.ant.pos)})).sort((a,b)=>a.d-b.d)[0].p;return S(q.m.position)}'); g.mouse.click(x, y); g.wait_for_timeout(100); g.evaluate('__garden.skip(12)'); g.wait_for_timeout(1500); g.evaluate('__garden.skip(1)'); g.screenshot(path=str(out / 'play_carry.png'))
         g.evaluate('__garden.skip(22)'); assert g.evaluate('__garden.save.well+__garden.save.full*12') > n, '우물에 안 담김'; print('이슬 나르기 ok'); g.wait_for_timeout(500); g.screenshot(path=str(out / 'play_well.png'))
