@@ -2,6 +2,7 @@ import { skin } from '../boong/world.js';
 import { garden } from './garden.js';
 import * as T from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { loadTex } from '../shared.js';
 import { rng, height, clearance, pathMask, BRIDGE, WELL, TOY, BUTTON, noise } from '../ground.js';
 
 const V = (x,y,z)=>new T.Vector3(x,y,z), tau = Math.PI*2;
@@ -99,11 +100,11 @@ export async function plants(scene,patches,foliage,winter) {
     if(!batches.has(g)) batches.set(g,{mat,items:[]});
     batches.get(g).items.push([obj.matrix.clone(),new T.Color(color)]);
   };
-  const textures=new T.TextureLoader();
+
   const scans=await new GLTFLoader().loadAsync('mdl/moss_scans.glb');
   for(const name of ['fern_02','celandine_01']) {
-    const [map,normalMap]=await Promise.all(['Leaf','nor_gl'].map(s=>textures.loadAsync('tex/veg_'+name+'_'+s+'.webp')));
-    map.flipY=normalMap.flipY=false;
+    const [map,normalMap]=await Promise.all(['Leaf','nor_gl'].map(s=>loadTex('tex/veg_'+name+'_'+s+'.webp',false)));
+
     map.colorSpace=T.SRGBColorSpace;
     map.anisotropy=4;
     const mat=foliage(name==='fern_02'?3:6);

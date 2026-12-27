@@ -38,20 +38,23 @@ function curve(p, n = 14) {
   return [...out, p.at(-1)];
 }
 export const lines = { path: curve(PATH), trail: curve(TRAIL), brook: curve(BROOK) };
+const flat = new Map(); // 선분마다 시작점, 방향, 1/길이²
+function flatten(line) { const f = new Float64Array(line.length * 5 - 5); for (let i = 1; i < line.length; i++) { const [ax, az] = line[i - 1], dx = line[i][0] - ax, dz = line[i][1] - az; f.set([ax, az, dx, dz, dx * dx + dz * dz], i * 5 - 5); } flat.set(line, f); return f; }
 export function lineDist(line, x, z) {
-  let m = 1e9;
-  for (let i = 1; i < line.length; i++) {
-    const [ax, az] = line[i - 1], dx = line[i][0] - ax, dz = line[i][1] - az;
-    const t = Math.min(1, Math.max(0, ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz)));
-    m = Math.min(m, (x - ax - dx * t) ** 2 + (z - az - dz * t) ** 2);
+  const f = flat.get(line) ?? flatten(line); let m = 1e9;
+  for (let i = 0; i < f.length; i += 5) {
+    const px = x - f[i], pz = z - f[i + 1], dx = f[i + 2], dz = f[i + 3]; let t = (px * dx + pz * dz) / f[i + 4]; t = t < 0 ? 0 : t > 1 ? 1 : t;
+    const u = px - dx * t, v = pz - dz * t, d = u * u + v * v; if (d < m) m = d;
   }
   return Math.sqrt(m);
 }
-const edge = (x, z) => (fbm(x * 0.9 + 40, z * 0.9, 3) - 0.44) * 1.5;
+// 같은 자리를 높이, 길, 이끼가 잇따라 물으므로 마지막 답을 기억한다
+const last = fn => { let a = NaN, b = NaN, r = 0; return (x, z) => { if (x !== a || z !== b) { r = fn(x, z); a = x; b = z; } return r; }; };
+const edge = last((x, z) => (fbm(x * 0.9 + 40, z * 0.9, 3) - 0.44) * 1.5);
 /** 0..1. 1이면 맨흙 길 한가운데 */
-export const pathMask = (x, z) => Math.max(1 - smooth(0.45, 1.35, lineDist(lines.path, x, z) + edge(x, z)), 0.9 * (1 - smooth(0.2, 0.95, lineDist(lines.trail, x, z) + edge(x, z))));
+export const pathMask = last((x, z) => Math.max(1 - smooth(0.45, 1.35, lineDist(lines.path, x, z) + edge(x, z)), 0.9 * (1 - smooth(0.2, 0.95, lineDist(lines.trail, x, z) + edge(x, z)))));
 /** 0..1. 1이면 물길 한가운데 */
-export const brookMask = (x, z) => 1 - smooth(0.35, 2.1, lineDist(lines.brook, x, z) + edge(x, z) * 0.7);
+export const brookMask = last((x, z) => 1 - smooth(0.35, 2.1, lineDist(lines.brook, x, z) + edge(x, z) * 0.7));
 export function height(x, z) {
   const p = pathMask(x, z), b = brookMask(x, z);
   let h = (fbm(x * 0.16 + 5, z * 0.16 + 9, 3) - 0.42) * 3.2 + (fbm(x * 0.7, z * 0.7, 3) - 0.44) * 0.7;

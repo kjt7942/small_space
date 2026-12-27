@@ -122,5 +122,15 @@ export function createPost(renderer, { samples = 4, taps = 56 } = {}) {
     const blob = await new Promise(r => renderer.domElement.toBlob(r, 'image/png')); renderer.setPixelRatio(pr); renderer.setSize(old.x, old.y, false); sum.dispose(); resize(...keep); renderer.shadowMap.needsUpdate = true;
     return blob;
   }
-  return { S, bloom, render, resize, photo, behind: back };
+  /** 첫 프레임 전에 셰이더를 한꺼번에 맡겨 두고 기다린다. 그리면서 하나씩 만들면 몇 초씩 멈춘다 */
+  function warm(scene, camera) {
+    const jobs = [], q = new THREE.PlaneGeometry(2, 2), bg = scene.background, none = () => {};
+    const only = how => ({ traverseVisible: none, traverse: f => scene[how](o => o.layers.test(camera.layers) && f(o)) }); // 층마다 빛의 수가 달라 셰이더도 다르다
+    const layers = f => { for (const l of [0, 2]) { camera.layers.set(l); scene.background = l ? null : bg; renderer.setRenderTarget(main); f(); } camera.layers.set(0); scene.background = bg; };
+    layers(() => jobs.push(renderer.compileAsync(only('traverseVisible'), camera, scene)));
+    for (const m of [gather, mix, shrink, bokeh, soften, join, copy, finish]) { renderer.setRenderTarget(m === finish ? null : lit); jobs.push(renderer.compileAsync(new THREE.Mesh(q, m), camera)); }
+    layers(() => renderer.compile(only('traverse'), camera, scene)); // 지금 안 보이는 것(비, 눈 따위)은 맡기기만 하고 기다리지 않는다
+    return Promise.all(jobs);
+  }
+  return { S, bloom, render, resize, photo, warm, behind: back };
 }

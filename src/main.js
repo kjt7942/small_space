@@ -60,7 +60,7 @@ function aim(dt) {
   look.set(view.x, gy + lerp(0.25, 0.7, clamp((view.d - 4) / 16, 0, 1)), view.z); camera.position.set(look.x + view.d * Math.cos(a) * Math.sin(y), look.y + view.d * Math.sin(a), look.z + view.d * Math.cos(a) * Math.cos(y));
   camera.position.z = Math.max(camera.position.z, G.WALL_Z + 1.2); camera.position.y = Math.max(camera.position.y, G.height(camera.position.x, camera.position.z) + 0.9); camera.lookAt(look); camera.updateMatrixWorld();
   const f = ant && !fixed ? camera.position.distanceTo(ant.pos) : view.d; post.S.focus.value += (f - post.S.focus.value) * (fixed ? 1 : k);
-  post.S.aper.value = num('aper', lerp(2.6, 1.9, clamp((view.d - 4) / 18, 0, 1))); post.S.maxR.value = lerp(0.016, 0.0125, clamp((view.d - 4) / 18, 0, 1));
+  post.S.aper.value = num('aper', lerp(2.6, 1.9, clamp((view.d - 4) / 18, 0, 1))); post.S.maxR.value = lerp(0.008, 0.006, clamp((view.d - 4) / 18, 0, 1));
 }
 function ground(cx, cy) { // 화면의 한 점이 닿는 땅
   ndc.set(cx / innerWidth * 2 - 1, 1 - cy / innerHeight * 2); ray.setFromCamera(ndc, camera); const o = ray.ray.origin, d = ray.ray.direction;
@@ -141,9 +141,9 @@ function step(dt) {
 function frame(now) {
   const raw = now - last; last = now; if (shooting) return; const dt = Math.min(0.05, raw / 1000), c = performance.now(); if (raw < 200) { mean += (raw - mean) * 0.05; adapt(raw); }
   step(dt); renderer.info.reset(); if (n % (LOW ? 3 : 2) === 0 || raw > 30) renderer.shadowMap.needsUpdate = true; post.render(scene, camera, sky.sun); n++; cpu += (performance.now() - c - cpu) * 0.05;
-  if (n === 3) { cover.style.opacity = 0; setTimeout(() => cover.remove(), 1700); }
+  if (n === 3) { cover.style.opacity = 0; setTimeout(() => cover.remove(), 700); }
 }
-renderer.setAnimationLoop(frame);
+step(0); await post.warm(scene, camera); last = performance.now(); renderer.setAnimationLoop(frame);
 /** 화면 없이도 잴 수 있게: GPU가 끝날 때까지 기다린 한 프레임 시간 */
 function bench(k = 40) { renderer.setAnimationLoop(null); const gl = renderer.getContext(), px = new Uint8Array(4), go = () => { frame(last + 16.7); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px); }; for (let i = 0; i < 6; i++) go(); const a = performance.now(); for (let i = 0; i < k; i++) go(); const ms = (performance.now() - a) / k; last = performance.now(); renderer.setAnimationLoop(frame); return +ms.toFixed(2); }
 /** 촬영용: 시각, 구도, 비를 바로 맞춘다 */

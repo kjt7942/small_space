@@ -2,12 +2,12 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { U, params } from './shared.js';
+import { U, params, loadTex } from './shared.js';
 import * as G from './ground.js';
 
-const loader = new THREE.TextureLoader();
-export const tex = async (name, srgb) => { const t = await loader.loadAsync(`tex/${name}.webp`); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 12; if (srgb) t.colorSpace = THREE.SRGBColorSpace; return t; };
-export const pbr = async n => { const [map, normalMap, m] = await Promise.all([tex(n, true), tex(n + '_n'), tex(n + '_m')]); return { map, normalMap, m }; };
+export const tex = async (name, srgb, flip) => { const t = await loadTex(`tex/${name}.webp`, flip); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 12; if (srgb) t.colorSpace = THREE.SRGBColorSpace; return t; };
+export const pbr = async n => { const flip = n !== 'rock', [map, normalMap, m] = await Promise.all([tex(n, true, flip), tex(n + '_n', false, flip), tex(n + '_m', false, flip)]); // 돌 GLB의 좌표는 위아래가 반대다
+  return { map, normalMap, m }; };
 
 // 돌, 담, 껍질에 함께 쓰는 재질: 세 방향 투영은 쓰지 않고 uv를 쓴다. 위쪽 면에 이끼, 젖으면 진하고 반들거림
 function stone(p, { moss, grow = 0, low = 0, tint = 0xffffff, normal = 1, rough = 1 } = {}) {
@@ -27,11 +27,12 @@ function stone(p, { moss, grow = 0, low = 0, tint = 0xffffff, normal = 1, rough 
 function shade(geo) { geo.computeVertexNormals(); return geo; }
 const put = (scene, geo, mat, x = 0, y = 0, z = 0) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); m.castShadow = m.receiveShadow = true; scene.add(m); return m; };
 
+const pictures = Promise.all(['soil', 'litter', 'moss', 'rock', 'brick', 'plaster', 'bark'].map(pbr)); // 렌더러와 하늘을 만드는 동안 미리 받아 푼다
 export async function createLand(scene, low) {
-  const [soil, litter, moss, rock, brick, plaster, bark] = await Promise.all(['soil', 'litter', 'moss', 'rock', 'brick', 'plaster', 'bark'].map(pbr));
   // 땅: 가운데는 촘촘하게
   const nx = low ? 300 : 640, nz = low ? 260 : 560, geo = new THREE.PlaneGeometry(46, 40, nx, nz).rotateX(-Math.PI / 2), P = geo.attributes.position, mask = new Float32Array(P.count * 4);
   for (let i = 0; i < P.count; i++) { const x = P.getX(i), z = P.getZ(i) - 0.5; P.setZ(i, z); P.setY(i, G.height(x, z)); const c = G.clearance(x, z); mask.set([G.pathMask(x, z), G.brookMask(x, z), G.mossMask(x, z), Math.min(1, Math.max(0, 0.35 + c * 0.9))], i * 4); }
+  const [soil, litter, moss, rock, brick, plaster, bark] = await pictures;
   geo.setAttribute('mask', new THREE.BufferAttribute(mask, 4)); shade(geo);
   const g = new THREE.MeshStandardMaterial({ map: soil.map, normalMap: soil.normalMap, roughness: 1 });
   g.onBeforeCompile = s => {
@@ -55,13 +56,12 @@ export async function createLand(scene, low) {
   const land = new THREE.Mesh(geo, g); land.receiveShadow = true; scene.add(land);
 
   // 돌: 스캔한 이끼 돌
-  for (const t of [rock.map, rock.normalMap, rock.m]) { t.flipY = false; t.needsUpdate = true; } // GLB의 좌표는 위아래가 반대다
   const rm = stone(rock, { moss, grow: 0.55, normal: 1.1 }), set = (await new GLTFLoader().loadAsync('mdl/rocks.glb')).scene, kinds = []; set.traverse(o => o.isMesh && kinds.push(o));
   const stones = G.ROCKS.map(o => { const k = kinds[o.id % kinds.length], m = put(scene, k.geometry, rm, o.x, G.height(o.x, o.z) - o.s * 0.16, o.z); m.scale.setScalar(o.s * 1.08); m.rotation.y = o.yaw; return m; });
 
   // 담벼락: 오래된 벽돌을 높이 그림만큼 실제로 밀어낸다
   const wall = new THREE.PlaneGeometry(64, 26, low ? 200 : 520, low ? 80 : 210), W = wall.attributes.position, uv = wall.attributes.uv; const img = brick.m.image, cv = new OffscreenCanvas(512, 512), cx = cv.getContext('2d'); cx.drawImage(img, 0, 0, 512, 512); const px = cx.getImageData(0, 0, 512, 512).data;
-  for (let i = 0; i < W.count; i++) { const u = uv.getX(i) * 64 / 13, v = uv.getY(i) * 26 / 13; uv.setXY(i, u, v); const a = ((u % 1) * 512) | 0, b = ((1 - (v % 1)) * 511) | 0; W.setZ(i, px[(b * 512 + a) * 4 + 2] / 255 * 0.55 + (G.fbm(u * 2, v * 2, 2) - 0.4) * 0.5); }
+  for (let i = 0; i < W.count; i++) { const u = uv.getX(i) * 64 / 13, v = uv.getY(i) * 26 / 13; uv.setXY(i, u, v); const a = ((u % 1) * 512) | 0, b = 511 - (((1 - (v % 1)) * 511) | 0); W.setZ(i, px[(b * 512 + a) * 4 + 2] / 255 * 0.55 + (G.fbm(u * 2, v * 2, 2) - 0.4) * 0.5); }
   const wm = put(scene, shade(wall), stone(brick, { moss, low: 0.9, tint: 0xb9ad9c }), 0, 12, G.WALL_Z - 0.6); wm.castShadow = false;
 
   // 가로등 기둥과 받침

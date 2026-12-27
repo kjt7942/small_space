@@ -1,9 +1,9 @@
 // delivery_boong의 world.js 자리를 대신하는 작은 다리. 옮겨 온 모델 파일은 원본 그대로 두고, 심는 함수만 이 정원에 맞춘다.
 import * as THREE from 'three';
-import { U } from '../shared.js';
+import { U, loadTex } from '../shared.js';
 import { plantMat } from './plants.js';
-const tl = new THREE.TextureLoader(), atlas = {}, far = { value: 200 };
-export function tex(name, srgb) { const t = tl.load(`tex/boong_${name}`); t.anisotropy = 8; if (srgb) t.colorSpace = THREE.SRGBColorSpace; return t; }
+const atlas = {}, far = { value: 200 };
+export function tex(name, srgb) { const t = new THREE.Texture(); loadTex(`tex/boong_${name}`, true, t); t.anisotropy = 8; if (srgb) t.colorSpace = THREE.SRGBColorSpace; return t; }
 export function instanced(scene, geo, mat, mats, { cast = true, receive = true, tint } = {}) {
   const m = new THREE.InstancedMesh(geo, mat, mats.length), c = new THREE.Color(); mats.forEach((x, i) => { m.setMatrixAt(i, x); if (tint) m.setColorAt(i, tint(c, i)); });
   m.castShadow = cast; m.receiveShadow = receive; m.computeBoundingSphere(); scene.add(m); return m;
