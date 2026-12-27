@@ -112,7 +112,7 @@ export async function create(ctx = {}) {
   const rand = G.rng(424242);
   const state = { rain: 0, hour: 12, wind: 0.35, season: 'spring' };
 
-  let ac = null, master = null, busAmb = null, busSfx = null, stepLP = null, brookPanner = null;
+  let ac = null, master = null, busAmb = null, busSfx = null, stepLP = null, brookPanner = null, pourPanner = null;
   let started = false, loaded = false, loading = false;
   let volume = 0.85, muted = false, fadeScale = 1;
   let rainSmooth = 0, drizzleGlow = 0, windSmooth = 0.35, wasRain = false;
@@ -168,6 +168,7 @@ export async function create(ctx = {}) {
     if (buffers.drizzle?.[0]) loops.drizzle = new CrossfadeLoop(ac, buffers.drizzle[0], busAmb, rand() * 40, 3.5);
     if (buffers.wind?.[0]) loops.wind = new CrossfadeLoop(ac, buffers.wind[0], busAmb, rand() * 30, 3.5);
     if (buffers.rill?.[0]) loops.rill = new CrossfadeLoop(ac, buffers.rill[0], brookPanner, rand() * 50, 3.5);
+    if (buffers.rill?.[0]) loops.pour = new CrossfadeLoop(ac, buffers.rill[0], pourPanner, rand() * 50, 3.5); // 같은 녹음의 다른 대목을 물구멍 자리에서
     loaded = true;
   }
 
@@ -195,6 +196,8 @@ export async function create(ctx = {}) {
 
       brookPanner = makePanner(-6.5, -0.5, 2, 4.5, 36, 1.0);
       brookPanner.connect(busAmb);
+      pourPanner = makePanner(-8.9, 0, -14.2, 2.2, 30, 1.6);
+      pourPanner.connect(busAmb);
     }
     if (ac.state === 'suspended') ac.resume().catch(() => {});
     started = true;
@@ -302,6 +305,8 @@ export async function create(ctx = {}) {
     if (loops.rill) {
       loops.rill.tick();
       loops.rill.setTarget(0.05 + 0.14 * brookNear * nightCalm, stepDt, 1.8);
+      loops.pour.tick();
+      loops.pour.setTarget(0.3 * nightCalm, stepDt, 1.8);
     }
     if (loops.wind) {
       loops.wind.tick();

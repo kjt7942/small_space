@@ -32,11 +32,18 @@ export function dragonflies(scene, homes, red) { // homes: { x, y, z, s, sit } �
   const wings = mergeGeometries([...wing(0.165, 0.165, 0.13), ...wing(0.09, 0.20, -0.12)]), fly = new THREE.InstancedBufferAttribute(new Float32Array(n), 1); wings.setAttribute('fly', fly); const air = new THREE.InstancedMesh(wings, skin, n), rise = new Float32Array(n), dir = new Float32Array(n);
   body.frustumCulled = air.frustumCulled = false; body.castShadow = true; body.name = 'dragonfly'; air.renderOrder = 2; // 물보다 나중에 그려야 날개가 가려지지 않는다
   scene.add(body, air);
-  return (t, s) => { beat.value = t; let any = false;
+  function tick(t, s) { beat.value = t; let any = false;
     homes.forEach((h, i) => { const seen = Math.abs(h.s - s - 12) < 34; any ||= seen; if (!seen) { S.setScalar(0); M.compose(P.set(h.x, h.y, h.z), Q.identity(), S); body.setMatrixAt(i, M); air.setMatrixAt(i, M); return; }
       const beatAt = t / 2.3 + i * 0.37, k = Math.floor(beatAt), u = Math.min(1, (beatAt - k) / 0.22), e = u * u * (3 - 2 * u), spot = (j, o) => (noise(j * 3.7 + i * 11.3, o) - 0.5) * 2; // 2.3초마다 새 자리로 휙 옮긴다
       rise[i] += ((h.sit ? Math.abs(h.s - s) < 6 : 1) - rise[i]) * 0.06; const w = rise[i], at = o => spot(k - 1, o) + (spot(k, o) - spot(k - 1, o)) * e, x = h.x + at(1) * 2.6 * w, y = h.y + (h.sit ? 1.1 : 0) * w + at(5) * 0.45 * w + 0.03 * Math.sin(t * 5 + i) * w, z = h.z + at(9) * 2.6 * w;
       const want = Math.atan2(spot(k, 1) - spot(k - 1, 1), spot(k, 9) - spot(k - 1, 9)); dir[i] = w > 0.05 ? dir[i] + Math.atan2(Math.sin(want - dir[i]), Math.cos(want - dir[i])) * 0.12 : dir[i] || i * 2.1;
       fly.setX(i, Math.min(1, w * 3)); M.compose(P.set(x, y, z), Q.setFromEuler(E.set(h.sit ? -0.25 * (1 - w) : 0.12 * (1 - e), dir[i], 0, 'YXZ')), S.setScalar(1)); body.setMatrixAt(i, M); air.setMatrixAt(i, M); });
-    body.visible = air.visible = any; if (any) body.instanceMatrix.needsUpdate = air.instanceMatrix.needsUpdate = fly.needsUpdate = true; };
+    body.visible = air.visible = any; if (any) body.instanceMatrix.needsUpdate = air.instanceMatrix.needsUpdate = fly.needsUpdate = true; }
+  tick.pose = (t, scale, wings) => {
+    beat.value = t; fly.setX(0,wings);
+    M.makeScale(scale,scale,scale);
+    body.setMatrixAt(0,M); air.setMatrixAt(0,M);
+    body.instanceMatrix.needsUpdate = air.instanceMatrix.needsUpdate = fly.needsUpdate = true;
+  };
+  return tick;
 }

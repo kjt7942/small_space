@@ -3,6 +3,7 @@ import * as T from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { U, LOW } from './shared.js';
 import { height, stand, mossMask, noise, rng } from './ground.js';
+import { stampMoss, settle } from './surface.js';
 
 function foliage(factor=1) {
   const mat = new T.MeshStandardMaterial({ side: T.DoubleSide, vertexColors: true, roughness: .83 });
@@ -22,7 +23,9 @@ function foliage(factor=1) {
       vec2 push = b*(1.-smoothstep(.0,1.3,length(b)))*uTouch.w;
       float under = (1.-smoothstep(uFrog.w*.62,uFrog.w*1.15,length(p.xz-uFrog.xz)))*step(-9.,uFrog.y); // 개구리 몸에 눌린 이끼
       transformed.y -= under*max(0.,p.y-uFrog.y-.05*tip)/length(instanceMatrix[1].xyz);
-      push += vec2(.047,.019)*uWind*sin(dot(p.xz,vec2(1.6,.84))+uTime*2.);
+      // 다발마다 따로, 어쩌다 한 번 잎끝만 파르르 떤다. 이웃과 이어져 물결로 보이면 어지럽다
+      float seed = fract(sin(dot(instanceMatrix[3].xz,vec2(12.9898,78.233)))*43758.5453)*6.2832;
+      push += vec2(cos(seed),sin(seed))*.02*(.5+uWind)*smoothstep(.93,1.,sin(uTime*.31+seed*3.))*sin(uTime*5.+seed+position.x*9.)*tip*tip;
       transformed.xz += (push * mat2(instanceMatrix[0].xz,instanceMatrix[2].xz))
                        * tip*tip / dot(instanceMatrix[0].xz,instanceMatrix[0].xz);
       eye = cameraPosition-p;
@@ -86,6 +89,7 @@ export async function create({ scene: garden, camera, season: climate }) {
     obj.rotation.set((rand()-.5)*.56,rand()*6.283,(rand()-.5)*.56);
     obj.scale.set(w,h,w);
     obj.updateMatrix();
+    stampMoss(x,z,.5*w,h*.74-.088);
     const key = [Math.floor(x/4),Math.floor(z/4),kind].join(',');
     if (!patches.has(key)) patches.set(key, { kind, items: [] });
     const tint = new T.Color(.055+.11*tone*tone,.112+.106*tone,.015+.01*tone).multiplyScalar(.78+.45*rand());
@@ -102,6 +106,7 @@ export async function create({ scene: garden, camera, season: climate }) {
       dewSites.push({x:p.x,y:p.y+r*.6,z:p.z,r});
     }
   }
+  settle();
   const {season,setSeason,cull} = await plants(scene,patches,foliage);
   setSeason(climate);
   // 구역별로 먼저 거르고 같은 종과 같은 해상도의 다발을 한 번에 그린다.

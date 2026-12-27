@@ -1,4 +1,5 @@
-﻿import { BOUND, walkable, height, WATER_Y, onBridge, mossMask, stemDist, BRIDGE } from './ground.js';
+﻿import { BOUND, reachable, height, WATER_Y, onBridge, mossMask, clearance, BRIDGE } from './ground.js';
+import { solid } from './surface.js';
 
 const w = 8 * BOUND.x + 1, n = w * (4 * (BOUND.z1 - BOUND.z0) + 1);
 const X = i => i % w / 4 - BOUND.x, Z = i => (i / w | 0) / 4 + BOUND.z0;
@@ -7,14 +8,14 @@ const heap = new Int32Array(n + 1), slot = new Int32Array(n), score = new Float6
 const dirs = [-1,1,-w,w,-w-1,-w+1,w-1,w+1];
 const neighbors = new Int32Array(n*8);
 
-// 물가에 여유를 두고 다리 입구 양쪽은 중앙으로 유도한다.
+// 어디든 갈 수 있지만 맨땅과 다리를 좋아하고, 바위 넘기와 헤엄은 돌아가는 길이 멀 때만 고른다.
 for (let i = 0; i < n; i++) {
   const x = X(i), z = Z(i);
-  if (!walkable(x,z,.55) || stemDist(x,z)<.62) continue;
-  if (onBridge(x,z)) {
-    if (Math.abs(z - BRIDGE.z) < .12) cost[i] = 1;
-  } else if (height(x,z) > WATER_Y + .26) cost[i] = mossMask(x,z) > .45 ? 2 : 1;
+  if (onBridge(x,z)) cost[i] = Math.abs(z - BRIDGE.z) < .12 ? 1 : 9;
+  else if (reachable(x,z)) cost[i] = height(x,z) < WATER_Y + .1 ? 8 : clearance(x,z) < .1 ? 5 : mossMask(x,z) > .45 ? 2 : 1;
 }
+/** 심어 놓은 열매처럼 나중에 놓인 것 위는 바위처럼 돌아간다 */
+export function settleCosts() { for (let i=0;i<n;i++) if (cost[i] && cost[i]<5 && solid(X(i),Z(i))>.12) cost[i]=5; }
 for (let i=0;i<n;i++) if(cost[i]) {
   for (let k=0;k<8;k++) {
     const dir=dirs[k], j=i+dir;
@@ -92,7 +93,7 @@ export function route(x,z,tx,tz) {
     while (b>0 && clear(path[a],path[b-1])) b--;
     points.push([X(path[b]),Z(path[b])]); a=b;
   }
-  if (walkable(tx,tz) && stemDist(tx,tz)>.62 && Math.hypot(tx-X(end),tz-Z(end))<.19) {
+  if (reachable(tx,tz) && Math.hypot(tx-X(end),tz-Z(end))<.19) {
     if (points.length) points.pop();
     points.push([tx,tz]);
   } else if (!points.length) points.push([X(end),Z(end)]);

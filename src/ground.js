@@ -105,5 +105,10 @@ export const STEMS = FUNGI.map((o, i) => { const r = rng(700 + i * 13), k = CAPS
 /** 가장 가까운 버섯 자루까지의 거리(무리에서 멀면 9) */
 export function stemDist(x, z) { let m = 9; for (const o of STEMS) if (Math.abs(x - o.x) < o.r + 1 && Math.abs(z - o.z) < o.r + 1) for (const q of o.list) m = Math.min(m, Math.hypot(x - q[0], z - q[1])); return m; }
 export const onBridge = (x, z) => Math.abs(x - BRIDGE.x) < BRIDGE.half && Math.abs(z - BRIDGE.z) < BRIDGE.width;
-/** 개미가 설 수 있는가. 자루에서는 머리가 닿지 않을 만큼(0.62)만 떨어지면 된다 */
+export const TRUNK = { x: -14, z: -11, r: 2.7 }; // 담 밑 큰 나무
+/** 개미가 갈 수 있는가: 바위, 이끼, 물 위까지. 가로등과 나무, 우물 속, 버섯 자루만 피한다 */
+export const reachable = (x, z) => x > -BOUND.x && x < BOUND.x && z > BOUND.z0 && z < BOUND.z1 && Math.hypot(x - WELL.x, z - WELL.z) > WELL.r + 0.4 && Math.hypot(x - LAMP.x, z - LAMP.z) > LAMP.r + 0.35 && Math.hypot(x - TRUNK.x, z - TRUNK.z) > TRUNK.r && stemDist(x, z) > 0.62;
+/** 개울 가운데의 x와 흐르는 방향 [x, dx, dz] */
+export function stream(z) { const L = lines.brook; let i = 1; while (i < L.length - 1 && L[i][1] < z) i++; const [ax, az] = L[i - 1], dx = L[i][0] - ax, dz = L[i][1] - az, l = Math.hypot(dx, dz); return [ax + dx * (z - az) / dz, dx / l, dz / l]; }
+/** 땅으로만 다니는 이웃이 설 수 있는가. 자루에서는 머리가 닿지 않을 만큼(0.62)만 떨어지면 된다 */
 export const walkable = (x, z, r = 0.35) => x > -BOUND.x && x < BOUND.x && z > BOUND.z0 && z < BOUND.z1 && (onBridge(x, z) || (clearance(x, z) > r && stemDist(x, z) > Math.min(r, 0.62) && height(x, z) > WATER_Y + 0.06));

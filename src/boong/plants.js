@@ -225,8 +225,8 @@ export function plantMat({ map, normalMap, sway, light, uTime, uFar, fade, soft,
         #endif`)
       .replace('#include <begin_vertex>', `#include <begin_vertex>
         #ifdef USE_INSTANCING
-          vec3 ip = instanceMatrix[3].xyz; float gust = ${gale ? `${gale.toFixed(2)} * (1. + .55*sin(uTime*2.3 - ip.x*.35 + ip.z*.2) + .35*sin(uTime*5.9 + ip.x*1.7 + ip.z))` : 'sin(uTime*1.6 + ip.x*.5 + ip.z*.4) + .5*sin(uTime*3.7 + ip.x*1.7)'}, bend = ${sway.toFixed(3)} * position.y * position.y;
-          transformed.x += gust * bend; transformed.z += .5 * sin(uTime*2.3 + ip.z*1.3 + position.x*5.) * bend; // 잎마다 조금씩 어긋나게 흔들린다
+          vec3 ip = instanceMatrix[3].xyz; float ph = fract(sin(dot(ip.xz, vec2(12.9898,78.233)))*43758.5453)*6.2832, gust = ${gale ? `${gale.toFixed(2)} * (1. + .55*sin(uTime*2.3 - ip.x*.35 + ip.z*.2) + .35*sin(uTime*5.9 + ip.x*1.7 + ip.z))` : '(.5*sin(uTime*.9 + ph) + .18*sin(uTime*2.3 + ph*2.))'}, bend = ${sway.toFixed(3)} * position.y * position.y * min(position.y, 1.);
+          transformed.x += gust * bend; transformed.z += .3 * sin(uTime*1.3 + ph + position.x*5.) * bend; // 잎마다 조금씩 어긋나게 흔들린다
           ${fade === 'near' ? NEAR : fade ? 'float away = distance(cameraPosition.xz, ip.xz); transformed *= smoothstep(uFar, uFar*.7, away) * smoothstep(.7, 1.9, away); // 렌즈 코앞의 풀은 화면을 가리지 않게 낮춘다' : ''}
         #endif`);
     sh.fragmentShader = 'varying vec4 vPart; varying vec2 vBlade;\n' + sh.fragmentShader

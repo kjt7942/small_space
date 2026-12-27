@@ -17,6 +17,6 @@ with sync_playwright() as p:
     g.wait_for_function("!document.getElementById('wait')"); g.keyboard.press('KeyM'); c = "()=>[__garden.want.x,__garden.want.z]"; o = g.evaluate(c); g.evaluate('()=>{__garden.ctx.ant.walkTo(6,-3);__garden.skip(15)}'); go(); n = g.evaluate(c); print('멈춘 시점', o, n); assert max(abs(q - w) for q, w in zip(o, n)) < .02
     g.goto('http://localhost:5212/?dpr=1&season=summer&weather=clear'); g.wait_for_function("window.__garden?.ready && !document.getElementById('wait')"); g.evaluate("()=>[...document.querySelectorAll('button')].find(b=>/시작|들어/.test(b.textContent))?.click()"); g.wait_for_timeout(300); n = eye(); print('제목 화면을 지나', n); assert max(abs(q - w) for q, w in zip(was, n)) < .02
     g.goto('http://localhost:5212/?go&dpr=1&season=summer&weather=clear'); g.wait_for_function('window.__garden?.ready')
-    for v in ['[-7,4,0]', '["a",null,1]', '5']: # 물속, 엉뚱한 값
+    for v in ['[11.5,-13,0]', '["a",null,1]', '5']: # 물속, 엉뚱한 값
         g.add_init_script("if(!sessionStorage.x%d){sessionStorage.x%d=1;localStorage.small_space='{\"well\":3,\"full\":1,\"at\":%s}'}" % (abs(hash(v)) % 999, abs(hash(v)) % 999, v)); n = go(); print('망가진 값', v, n, g.evaluate('__garden.save.well')); assert abs(n[0] - .6) < .05 and g.evaluate('__garden.save.well') == 3
     assert not bad, bad; print('ok'); b.close()

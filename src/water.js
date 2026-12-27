@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import { U, LOW } from './shared.js';
 import * as G from './ground.js';
+import { SPOUT, createSpoutWater } from './spout.js';
 
 const RIP = 12, rip = { value: Array.from({ length: RIP }, () => new THREE.Vector4(0, 0, -99, 0)) }; let ri = 0;
 /** 물결 한 겹. (x, z, 세기) */
@@ -17,14 +18,39 @@ export function createWater({ scene, camera }, post, env, sky) {
     fragmentShader: NOISE + ENV + `uniform float uTime,uRain; uniform vec4 rip[${RIP}]; varying float vD; varying vec2 vF; varying vec3 vW;
       float H(vec2 p){ float a=0.; vec2 f=vF; float t1=fract(uTime*.22),t2=fract(t1+.5); // 물살을 따라 흐르다 부드럽게 갈아탄다
         a+=(vn(p*3.1-f*t1*3.2)*.6+vn(p*7.3-f*t1*7.)*.22)*(1.-abs(t1*2.-1.)); a+=(vn(p*3.1-f*t2*3.2+7.)*.6+vn(p*7.3-f*t2*7.+3.)*.22)*(1.-abs(t2*2.-1.)); a*=length(f)*.055+.006;
+        vec2 sp=vec2(${SPOUT.x.toFixed(2)},${SPOUT.zHit.toFixed(2)}+uRain*.03); float sd=distance(p,sp);
+        if(sd<5.5){ float ph=sd*21.-uTime*10.5; a+=(sin(ph)*.65+sin(sd*37.-uTime*15.5+vn(p*4.)*2.)*.35)*exp(-sd*.58)*(.018+.006*uRain)*smoothstep(.04,.24,sd); }
         for(int i=0;i<${RIP};i++){ float t=uTime-rip[i].z; if(t<3.5){ float r=distance(p,rip[i].xy), w=r-t*1.15; a+=sin(w*17.)*exp(-w*w*14.)*exp(-t*1.4)*rip[i].w*.035; } }
         if(uRain>.02) for(int k=0;k<2;k++){ vec2 q=p*1.7+float(k)*3.7, c=floor(q); float s=h1(c+float(k)*9.), t=fract(uTime*(.8+s*.5)+s*7.); vec2 o=vec2(h1(c+floor(uTime*(.8+s*.5)+s*7.)),h1(c+5.3+floor(uTime*(.8+s*.5)+s*7.)))*.5+.25; float w=distance(fract(q),o)-t*.42; a+=sin(w*28.)*exp(-w*w*170.)*(1.-t)*.009*uRain; }
         return a; }
       float caustic(vec2 q){ q=mod(q*3.1,6.2832)-250.; vec2 i=q; float c=1., t=uTime*.55; for(int k=0;k<4;k++){ float s=t*(1.-3.5/float(k+1)); i=q+vec2(cos(s-i.x)+sin(s+i.y),sin(s-i.y)+cos(s+i.x)); c+=1./length(vec2(q.x/(sin(i.x+s)/.005),q.y/(cos(i.y+s)/.005))); } c=1.17-pow(c/4.,1.4); return pow(abs(c),8.)*1.5; } // 물결이 모은 햇살 그물무늬
       void main(){ if(vD<=0.) discard; vec2 p=vW.xz; float e=.02, h=H(p); vec3 n=normalize(vec3(h-H(p+vec2(e,0.)),e,h-H(p+vec2(0.,e)))); vec3 v=normalize(vW-cameraPosition);
-        float f=.05+.95*pow(1.-max(dot(-v,n),0.),4.); vec3 r=reflect(v,n); r.y=abs(r.y); vec2 s=gl_FragCoord.xy/res;
-        vec3 under=texture2D(tBack,s+n.xz*vec2(.015,-.015)*min(vD*2.,1.)).rgb; float lit=dot(under,vec3(.3,.6,.1)); under*=1.+caustic(p*1.5+n.xz*.12)*smoothstep(.05,.35,lit)*min(uSunColor.r,1.)*smoothstep(.02,.25,vD)*(1.-uRain*.7); under*=exp(-vD*vec3(.72,.6,.68)); under+=vec3(.02,.04,.028)*envK*vD;
-        vec3 c=mix(under,min(env(r),envK*.6)*.5,f); c+=uSunColor*pow(max(dot(r,uSunDir),0.),2600.)*2.6*(1.-uRain*.85)+uSunColor*pow(max(dot(r,uSunDir),0.),60.)*.02;
+        float f=.045+.955*pow(1.-max(dot(-v,n),0.),4.); vec3 r=reflect(v,n); r.y=abs(r.y); vec2 s=gl_FragCoord.xy/res;
+        vec3 under=texture2D(tBack,s+n.xz*vec2(.014,-.014)*min(vD*2.,1.)).rgb; float lit=dot(under,vec3(.3,.6,.1));
+        under*=1.+caustic(p*1.5+n.xz*.12)*smoothstep(.04,.32,lit)/(1.+lit*1.15)*min(uSunColor.r,1.)*smoothstep(.02,.25,vD)*.62*(1.-uRain*.7);
+        under*=exp(-vD*vec3(.95,.3,.34)); under+=vec3(.006,.03,.032)*envK*vD;
+        vec3 c=mix(under,min(env(r),envK*.72)*.52,f*.82);
+        c+=uSunColor*pow(max(dot(r,uSunDir),0.),2600.)*2.6*(1.-uRain*.85)+uSunColor*pow(max(dot(r,uSunDir),0.),60.)*.016;
+        // 물줄기가 떨어진 자리의 하얀 거품과 하류로 흘러가며 옅어지는 잔거품 띠
+        vec2 sp=vec2(${SPOUT.x.toFixed(2)},${SPOUT.zHit.toFixed(2)}+uRain*.03), d2=p-sp; float sd=length(d2);
+        if(sd<5.8){
+          vec2 rDir=d2/max(sd,.001), radUv=p*8.5-rDir*uTime*2.8;
+          float cell=1.-abs(vn(p*26.-rDir*uTime*3.6)-.5)*2., speck=vn(p*58.-rDir*uTime*4.2);
+          float boil=vn(radUv)*.42+cell*.38+speck*.20;
+          float fwd=.32+.68*smoothstep(-.45,.55,d2.y/max(sd,.08)); // 물줄기 뒤쪽 벽 밑보다 앞·양옆으로 거품이 더 퍼진다
+          float core=smoothstep(.38,.05,sd)*smoothstep(.18,.56,boil+.28);
+          float rings=smoothstep(.52,.78,boil+.22*sin(sd*21.-uTime*10.5))*exp(-sd*1.85)*smoothstep(.08,.22,sd)*fwd;
+          float dz=max(0.,p.y-sp.y), bendX=sp.x+.17*dz+.035*dz*dz*smoothstep(1.5,5.,dz);
+          float lat=(p.x-bendX)/(0.38+0.12*dz);
+          vec2 adv=vec2((p.x-bendX)*4.2,p.y*3.2-uTime*(1.5+.3*uRain));
+          float bCell=1.-abs(vn(adv*4.6)-.5)*2.;
+          float bub=vn(adv*1.8)*.42+bCell*.36+vn(adv*12.5-1.9)*.22;
+          float fade=clamp(dz/(4.3+.7*uRain),0.,1.);
+          float trail=smoothstep(mix(.44,.86,fade),mix(.62,.96,fade),bub)*exp(-lat*lat*1.4)*(1.-fade)*smoothstep(-.16,.32,p.y-sp.y);
+          float foam=clamp((core*.92+rings*.48+trail*.68)*(1.+.16*uRain)*smoothstep(.015,.11,vD),0.,.94);
+          vec3 foamCol=min(env(vec3(0.,1.,0.))*2.05+uSunColor*(.038+.056*smoothstep(.06,.48,lit)),vec3(1.24));
+          c=mix(c,foamCol*(.88+.16*speck),foam);
+        }
         gl_FragColor=vec4(c,smoothstep(0.,.07,vD)); }` });
   // 물길 띠: 가장자리가 땅에 잠기는 넓은 격자
   const nx = LOW ? 60 : 150, nz = LOW ? 168 : 420, pos = [], dep = [], flow = [], idx = [], L = G.lines.brook;
@@ -33,6 +59,7 @@ export function createWater({ scene, camera }, post, env, sky) {
   const brook = new THREE.Mesh(geo, mat); brook.renderOrder = 5; brook.frustumCulled = false; scene.add(brook);
   const disc = new THREE.CircleGeometry(1, 64).rotateX(-Math.PI / 2), dn = disc.attributes.position.count, dd = new Float32Array(dn); for (let i = 0; i < dn; i++) dd[i] = 0.02 + 0.55 * (1 - Math.hypot(disc.attributes.position.getX(i), disc.attributes.position.getZ(i))); disc.setAttribute('depth', new THREE.BufferAttribute(dd, 1)); disc.setAttribute('flow', new THREE.BufferAttribute(new Float32Array(dn * 2), 2));
   brook.layers.set(2); const pool = new THREE.Mesh(disc, mat); pool.layers.set(2); pool.renderOrder = 5; scene.add(pool);
+  createSpoutWater(scene, shared);
 
   // 이슬: 살짝 눌린 물방울. 안쪽에는 뒤집힌 풍경, 해 반대편에는 모인 빛
   const dewMat = new THREE.ShaderMaterial({ uniforms: { ...shared }, vertexShader: `varying vec3 vN,vW; varying float vR; void main(){ mat4 m=modelMatrix;
