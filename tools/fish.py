@@ -1,4 +1,4 @@
-"""다리 위에서 송사리가 보이는지: 개미를 실제로 다리로 걸려 보내고 저절로 내려다보는 화면, 물을 눌러 흩어지는 화면을 찍는다. python tools/fish.py [철]"""
+"""다리 위에서 물고기가 보이는지: 개미를 실제로 다리로 걸려 보내고 저절로 내려다보는 화면, 물을 눌러 흩어지는 화면을 찍는다. python tools/fish.py [철]"""
 import sys, json
 from pathlib import Path
 from playwright.sync_api import sync_playwright

@@ -7,7 +7,7 @@ import { daisy } from './boong/plants.js';
 import { skin, instanced } from './boong/world.js';
 import { butterfly, ladybird } from './insects.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { minnows } from './minnows.js';
+import { brookFish } from './fish.js';
 import { ripple } from './water.js';
 import { onBridge, height, normal, smooth, PATH, TRAIL, rng } from './ground.js';
 import { U } from './shared.js';
@@ -237,7 +237,7 @@ export async function create(ctx) {
       ant.update(dt,t);
     });
   }
-  const fish=minnows(ctx.scene,ripple);
+  const fish=brookFish(ctx.scene,ripple);
   updates.push((dt,t)=>fish.update(dt,t,ctx.ant && onBridge(ctx.ant.pos.x,ctx.ant.pos.z)));
   const flowers=daisies(ctx.scene); let flight;
   const api={fish:fish.school,get list(){return list.filter(o=>o.r>0)},season:ctx.season,update(dt,t){dt=Math.max(0,dt); for(const fn of updates)fn(dt,t); if(api.season!=='winter')flight??=visitors(ctx.scene,list,flowers); flight?.(dt,t,api.season)}};

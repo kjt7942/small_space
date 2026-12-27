@@ -1,0 +1,139 @@
+// 각시붕어와 구피: 세 무리가 개울 위아래를 오가며 물살을 거슬러 서 있다가, 톡 차고 나가 미끄러지고, 서로 쫓고, 놀라면 흩어진다. 앞이 +z, 몸길이 1
+import * as THREE from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { height, lines, rng, smooth, BRIDGE, WATER_Y } from './ground.js';
+
+const { sin, cos, PI, hypot, atan2, max, min, exp } = Math, wrap = a => atan2(sin(a), cos(a));
+const deep = -0.7; // 바닥이 이보다 높은 곳으로는 가지 않는다
+const REACH = [-10.5, 10]; // 오가는 물길의 위아래 끝
+const middle = z => lines.brook.reduce((a, b) => Math.abs(b[1] - z) < Math.abs(a[1] - z) ? b : a)[0];
+
+/** 헤엄만 셈한다(그림과 무관). events.rise(x,z): 물낯을 톡 건드림 */
+export function swim(n = 27, seed = 5) {
+  const r = rng(seed), fish = Array.from({ length: n }, (_, i) => { const g = i % 3, z = [2.2, -4, 7][g] + r() * 1.6 - 0.8; return { x: middle(z) + (r() - 0.5) * 0.7, z, y: -0.72, yaw: PI + r() - 0.5, v: 0.2, kick: r() * 2, beat: r() * 9, amp: 0.3, turn: 0, g, kind: (i / 3 | 0) % 9, size: 0.92 + 0.16 * r(), lane: r(), way: r() * 9, rise: 0, fear: 0, i }; }); for (const f of fish) { f.size *= KINDS[f.kind].size; f.tall = KINDS[f.kind].shape === 'bitterling' ? 0.19 : 0.13; }
+  const packs = [2.2, -4, 7].map(z => ({ z, to: z, wait: 3 + r() * 5 })); let game = null, nextGame = 2, nextRise = 3;
+  const api = { fish, scare(x, z, reach = 2) { for (const f of fish) { const d = hypot(f.x - x, f.z - z); if (d < reach) { f.fear = 1.1 - 0.4 * d / reach; f.yaw += wrap(atan2(f.x - x, f.z - z) - f.yaw) * 0.55; f.v = 2.6 - d * 0.5; } } },
+    step(dt, t, watcher, rise) { // watcher: 다리 위에서 들여다보는 개미
+      const by = BRIDGE.z + 1.3, far = packs.reduce((a, b) => Math.abs(b.z - by) > Math.abs(a.z - by) ? b : a); // 누가 다리에서 들여다보면 먼 무리만 빼고 놀러 온다
+      for (const p of packs) { if (watcher && p !== far) p.to = by + (p === packs[0] ? -0.35 : 0.45); else if (Math.abs(p.to - p.z) < 0.1 && (p.wait -= dt) < 0) { p.wait = 2 + r() * 6; p.to = REACH[0] + r() * (REACH[1] - REACH[0]); } p.z += max(-0.42, min(0.42, p.to - p.z)) * dt; p.x = middle(p.z) + 0.25 * sin(t * 0.3 + p.wait); }
+      if ((nextGame -= dt) < 0) { nextGame = 5 + r() * 5; const a = fish[r() * n | 0], b = fish.filter(f => f !== a && f.g === a.g).sort((p, q) => hypot(p.x - a.x, p.z - a.z) - hypot(q.x - a.x, q.z - a.z))[0]; game = { a, b, left: 2.6 }; }
+      if (game && (game.left -= dt) < 0) game = null;
+      if ((nextRise -= dt) < 0) { nextRise = 3 + r() * 5; fish[r() * n | 0].rise = 1.6; }
+      for (const f of fish) {
+        const { x: cx, z: cz } = packs[f.g], chase = game?.a === f, run = game?.b === f; let ax = 0.16 * sin(t * 0.7 + f.way), az = -0.24 + 0.1 * sin(t * 0.53 + f.way * 2); // 물 흐르는 쪽(+z)을 거슬러 선다
+        const hx = cx - f.x, hz = cz - f.z, hd = hypot(hx, hz); if (hd > 0.6) { ax += hx * 0.6; az += hz * 0.6; }
+        for (const o of fish) if (o !== f) { const dx = f.x - o.x, dz = f.z - o.z, d = hypot(dx, dz) || 0.01; if (d < 0.26) { ax += dx / d * (0.26 - d) * 5; az += dz / d * (0.26 - d) * 5; } else if (d < 1) { ax += sin(o.yaw) * 0.03; az += cos(o.yaw) * 0.03; } }
+        if (chase) { ax += (game.b.x - f.x) * 3; az += (game.b.z - f.z) * 3; } if (run) { ax += cos(t * 2.2) * 0.9; az += sin(t * 2.2) * 0.9; }
+        const ahead = 0.3 + f.v * 0.3, wall = smooth(deep - 0.12, deep + 0.05, height(f.x + sin(f.yaw) * ahead, f.z + cos(f.yaw) * ahead)); if (wall) { ax += (middle(f.z) - f.x) * 3 * wall; az += (cz - f.z) * 0.8 * wall; }
+        f.fear = max(0, f.fear - dt); const hot = f.fear > 0 || chase || run, turn = wrap(atan2(ax, az) - f.yaw), rate = f.fear > 0 ? (wall ? 9 : 1.5) : hot ? 6 : 2.6, dy = max(-rate, min(rate, turn * 4)) * dt;
+        f.yaw = wrap(f.yaw + dy); f.turn += (dy / max(dt, 1e-3) * 0.09 - f.turn) * min(1, dt * 10);
+        if ((f.kick -= dt) < 0) { f.kick = hot ? 0.25 : 0.7 + r() * 1.7; f.v = max(f.v, (hot ? 1.25 : hd > 1 ? 1 : 0.32) * (0.8 + 0.4 * r())); f.amp = 1; } // 톡 차고
+        f.v += (0.07 - f.v) * (1 - exp(-dt * (f.fear > 0 ? 0.9 : 1.5))); f.amp += ((f.fear > 0 ? 1.2 : 0.26) - f.amp) * (1 - exp(-dt * 3)); f.beat += dt * (6 + 17 * min(1.3, f.v + f.amp * 0.35)); // 미끄러진다
+        const x = f.x + sin(f.yaw) * f.v * dt, z = f.z + cos(f.yaw) * f.v * dt; if (height(x, z) < deep) { f.x = x; f.z = z; } else { f.v *= 0.5; f.yaw += wrap(atan2(middle(f.z) - f.x, cz - f.z) - f.yaw) * min(1, dt * 8); }
+        const bed = height(f.x, f.z) + f.tall * f.size + 0.01, roof = WATER_Y - f.tall * f.size; let y = bed + (roof - bed) * (0.45 + 0.5 * f.lane); if (f.rise > 0) { f.rise -= dt; y = roof + 0.02; if (f.rise < 0.5) { f.rise = 0; rise?.(f.x, f.z); } } f.climb = y - f.y; f.y += f.climb * min(1, dt * 2.6); f.y = max(bed, f.y);
+      }
+    } };
+  return api;
+}
+
+// ---- 생김새. 종마다 옆모습(위, 아래, 너비), 지느러미, 빛깔이 다르다. L = 몸통이 끝나고 꼬리지느러미가 시작되는 곳 ----
+const W = 2048, H = 1024, SKIN = 768, EYE = [1916, 900], uv = (x, y) => [x / W, 1 - y / H], FINS = { dorsal: [10, 330], anal: [340, 560], tail: [570, 1330], arm: [1340, 1560], belly: [1570, 1750] };
+const SHAPE = {
+  bitterling: { L: 0.79, eye: [0.032, 0.02], rows: 11, // 각시붕어: 납작하고 높은 몸, 작은 입, 긴 등지느러미와 뒷지느러미
+    top: [[0, 0.018], [0.03, 0.040], [0.09, 0.078], [0.2, 0.135], [0.36, 0.172], [0.52, 0.143], [0.68, 0.078], [0.79, 0.052]], low: [[0, -0.004], [0.03, -0.028], [0.09, -0.066], [0.2, -0.122], [0.36, -0.160], [0.5, -0.140], [0.66, -0.074], [0.79, -0.048]], wide: [[0, 0.016], [0.03, 0.034], [0.09, 0.052], [0.2, 0.066], [0.36, 0.064], [0.55, 0.044], [0.7, 0.022], [0.79, 0.009]],
+    dorsal: [0.36, 0.65, 0.125, 0.07], anal: [0.47, 0.68, -0.115, 0.05], tail: (s, v) => [0.055 + 0.105 * v ** 0.8, 0.125 + 0.085 * Math.abs(s) ** 1.6], flow: 0.7 },
+  guppy: { L: 0.60, eye: [0.028, 0.012], rows: 9, // 구피 수컷: 가는 몸, 돛 같은 등지느러미, 부채꼴 꼬리
+    top: [[0, 0.018], [0.03, 0.030], [0.1, 0.050], [0.2, 0.060], [0.34, 0.056], [0.48, 0.045], [0.6, 0.042]], low: [[0, 0.004], [0.03, -0.018], [0.1, -0.048], [0.2, -0.064], [0.32, -0.056], [0.46, -0.042], [0.6, -0.039]], wide: [[0, 0.018], [0.03, 0.031], [0.1, 0.044], [0.2, 0.048], [0.34, 0.036], [0.48, 0.021], [0.6, 0.009]],
+    dorsal: [0.31, 0.42, 0.135, 0.22], anal: [0.34, 0.39, -0.055, 0.07], tail: (s, v) => [0.040 + 0.165 * v ** 0.85, 0.385 - 0.035 * s * s], flow: 2.2 },
+  hen: { L: 0.75, eye: [0.031, 0.016], rows: 10, // 구피 암컷: 배가 부르고 수수하다
+    top: [[0, 0.018], [0.03, 0.034], [0.1, 0.060], [0.24, 0.078], [0.42, 0.070], [0.6, 0.049], [0.75, 0.043]], low: [[0, 0.004], [0.03, -0.022], [0.1, -0.066], [0.26, -0.120], [0.4, -0.108], [0.54, -0.058], [0.75, -0.040]], wide: [[0, 0.02], [0.03, 0.038], [0.1, 0.056], [0.26, 0.078], [0.42, 0.062], [0.58, 0.028], [0.75, 0.009]],
+    dorsal: [0.44, 0.54, 0.09, 0.07], anal: [0.48, 0.55, -0.07, 0.05], tail: (s, v) => [0.042 + 0.07 * v ** 0.8, 0.235 - 0.03 * s * s], flow: 1 },
+};
+const rgba = (c, a) => `rgba(${c},${a})`, speck = (g, x, y, q, s, k = 1) => { g.fillStyle = s; g.beginPath(); g.ellipse(x, y, q, q * k, 0, 0, 7); g.fill(); };
+const glow = (g, x, y, a, b, c, o) => { g.save(); g.translate(x, y); g.scale(a, b); const f = g.createRadialGradient(0, 0, 0, 0, 0, 1); f.addColorStop(0, rgba(c, o)); f.addColorStop(0.6, rgba(c, o * 0.75)); f.addColorStop(1, rgba(c, 0)); g.fillStyle = f; g.fillRect(-1, -1, 2, 2); g.restore(); };
+const inFin = (g, name, draw) => { const [a, b] = FINS[name]; g.save(); g.beginPath(); g.rect(a, SKIN + 10, b - a, H); g.clip(); draw(a, b, SKIN + 10, H - 4); g.restore(); };
+const band = (g, name, v0, v1, c, o) => inFin(g, name, (a, b, y0, y1) => { const f = g.createLinearGradient(0, y0 + (y1 - y0) * v0, 0, y0 + (y1 - y0) * v1); f.addColorStop(0, rgba(c, 0)); f.addColorStop(0.3, rgba(c, o)); f.addColorStop(0.7, rgba(c, o)); f.addColorStop(1, rgba(c, v1 >= 1 ? o : 0)); g.fillStyle = f; g.fillRect(a, y0 + (y1 - y0) * v0, b - a, (y1 - y0) * (v1 - v0)); });
+/** 뱀 무늬처럼 구불구불 이어지는 그물 */
+const snake = (g, r, x0, x1, y0, y1, n, c, w) => { g.strokeStyle = c; g.lineCap = 'round'; for (let i = 0; i < n; i++) { let x = x0 + (x1 - x0) * r(), y = y0 + (y1 - y0) * r(), a = r() * 7; g.lineWidth = w * (0.6 + 0.8 * r()); g.beginPath(); g.moveTo(x, y); for (let k = 0; k < 5; k++) { a += (r() - 0.5) * 2.6; x += cos(a) * w * 2.6; y += sin(a) * w * 2.2; g.lineTo(x, y); } g.stroke(); } };
+const wildBack = [[0, 74, 70, 46], [0.1, 120, 112, 74], [0.3, 172, 164, 118], [0.5, 206, 202, 172], [1, 246, 242, 226]];
+/** 품종: shape, size, 등에서 배로 가는 빛깔, 지느러미 막의 빛깔과 진하기, 그 위의 무늬 */
+export const KINDS = [
+  { name: '각시붕어 수컷', shape: 'bitterling', size: 0.45, back: [[0, 58, 74, 66], [0.12, 98, 118, 104], [0.3, 176, 178, 172], [0.5, 232, 190, 186], [0.72, 246, 150, 128], [1, 255, 176, 120]], fin: ['250,176,92', 0.62], art(g) {
+    glow(g, 640, 300, 60, 90, '40,96,150', 0.75); const s = g.createLinearGradient(820, 0, 1500, 0); s.addColorStop(0, 'rgba(20,150,170,0)'); s.addColorStop(1, 'rgba(14,132,176,.95)'); g.fillStyle = s; g.beginPath(); g.moveTo(820, 392); g.quadraticCurveTo(1400, 330, W, 344); g.lineTo(W, 424); g.quadraticCurveTo(1400, 420, 820, 400); g.fill(); glow(g, 900, 560, 520, 190, '255,96,92', 0.42); // 어깨 점, 꼬리로 갈수록 굵어지는 청록 줄, 붉은 혼인색
+    for (const f of ['dorsal', 'anal']) { band(g, f, 0.18, 0.5, '232,62,40', 0.85); band(g, f, 0.5, 0.82, '255,214,92', 0.85); band(g, f, 0.84, 1, '18,16,20', 0.9); } inFin(g, 'tail', (a, b, y0, y1) => glow(g, (a + b) / 2, y0 + 100, 120, 190, '236,60,44', 0.85)); } },
+  { name: '코브라 구피', shape: 'guppy', size: 0.36, back: [[0, 70, 84, 34], [0.2, 150, 160, 60], [0.5, 206, 206, 96], [1, 244, 236, 170]], fin: ['250,214,52', 0.93], art(g, r) { snake(g, r, 560, W, 20, 700, 150, 'rgba(18,24,20,.85)', 13); glow(g, 760, 420, 130, 110, '255,120,30', 0.8); for (const f of ['tail', 'dorsal']) inFin(g, f, (a, b, y0, y1) => snake(g, r, a, b, y0 + 20, y1, f === 'tail' ? 90 : 34, 'rgba(16,18,24,.9)', 9)); } },
+  { name: '붉은꼬리 구피', shape: 'guppy', size: 0.35, back: [[0, 62, 70, 82], [0.2, 104, 124, 142], [0.5, 176, 190, 200], [1, 236, 232, 226]], fin: ['240,34,20', 0.95], art(g, r) { glow(g, 1650, 384, 620, 420, '226,30,22', 0.95); glow(g, 900, 330, 200, 120, '40,170,220', 0.75); speck(g, 820, 520, 34, 'rgba(12,12,18,.9)'); inFin(g, 'tail', (a, b, y0, y1) => glow(g, (a + b) / 2, y1, 420, 120, '255,120,40', 0.5)); } },
+  { name: '각시붕어 암컷', shape: 'bitterling', size: 0.41, back: [[0, 86, 88, 58], [0.12, 134, 134, 96], [0.3, 196, 196, 170], [0.55, 232, 234, 226], [1, 254, 250, 236]], fin: ['244,226,150', 0.42], art(g) { const s = g.createLinearGradient(1000, 0, 1600, 0); s.addColorStop(0, 'rgba(50,130,150,0)'); s.addColorStop(1, 'rgba(40,116,144,.7)'); g.fillStyle = s; g.fillRect(1000, 366, W, 34); inFin(g, 'dorsal', (a, b, y0) => glow(g, a + 60, y0 + 120, 44, 60, '20,20,20', 0.7)); } },
+  { name: '푸른 구피', shape: 'guppy', size: 0.35, back: [[0, 34, 62, 104], [0.2, 48, 112, 176], [0.5, 96, 176, 222], [1, 214, 232, 236]], fin: ['84,178,246', 0.92], art(g, r) { glow(g, 1500, 360, 640, 300, '22,96,226', 0.8); glow(g, 800, 460, 110, 90, '240,96,180', 0.7); for (const f of ['tail', 'dorsal']) inFin(g, f, (a, b, y0, y1) => { for (let i = 0; i < (f === 'tail' ? 420 : 110); i++) speck(g, a + (b - a) * r(), y0 + 14 + (y1 - y0) * r(), 3 + 5 * r(), 'rgba(14,26,84,.85)', 1.3); }); } },
+  { name: '턱시도 구피', shape: 'guppy', size: 0.36, back: [[0, 96, 92, 74], [0.2, 164, 156, 128], [0.5, 220, 214, 194], [1, 250, 246, 236]], fin: ['250,244,232', 0.94], art(g) { const s = g.createLinearGradient(820, 0, 1080, 0); s.addColorStop(0, 'rgba(12,14,24,0)'); s.addColorStop(1, 'rgba(12,14,24,.97)'); g.fillStyle = s; g.fillRect(820, 0, W, SKIN); glow(g, 1500, 330, 420, 70, '40,120,190', 0.55); band(g, 'tail', 0.62, 1, '255,150,60', 0.8); band(g, 'dorsal', 0.5, 1, '255,150,60', 0.7); } },
+  { name: '모자이크 구피', shape: 'guppy', size: 0.36, back: [[0, 72, 62, 74], [0.2, 128, 112, 124], [0.5, 200, 186, 190], [1, 246, 232, 224]], fin: ['255,120,32', 0.94], art(g, r) { glow(g, 1560, 384, 520, 300, '110,60,200', 0.75); glow(g, 820, 400, 150, 130, '40,200,160', 0.75); speck(g, 1050, 470, 30, 'rgba(10,10,16,.9)'); for (const f of ['tail', 'dorsal']) inFin(g, f, (a, b, y0, y1) => { for (let i = 0; i < (f === 'tail' ? 70 : 20); i++) { const x = a + (b - a) * r(), y = y0 + 10 + (y1 - y0) * r(), q = 9 + 15 * r(); speck(g, x, y, q, 'rgba(24,18,62,.9)', 0.8 + r()); speck(g, x, y, q * 0.45, 'rgba(70,150,230,.95)'); } }); } },
+  { name: '레오파드 구피', shape: 'guppy', size: 0.34, back: [[0, 60, 88, 66], [0.2, 92, 150, 108], [0.5, 164, 210, 170], [1, 236, 242, 216]], fin: ['186,238,176', 0.9], art(g, r) { glow(g, 1500, 400, 560, 330, '20,170,130', 0.7); glow(g, 900, 300, 150, 90, '255,190,40', 0.8); speck(g, 1200, 440, 26, 'rgba(10,14,14,.9)'); for (const f of ['tail', 'dorsal']) inFin(g, f, (a, b, y0, y1) => { for (let i = 0; i < (f === 'tail' ? 80 : 24); i++) { g.strokeStyle = 'rgba(14,40,36,.9)'; g.lineWidth = 6; g.beginPath(); g.ellipse(a + (b - a) * r(), y0 + 14 + (y1 - y0) * r(), 8 + 8 * r(), 10 + 9 * r(), 0, 0, 5 + r()); g.stroke(); } }); } },
+  { name: '구피 암컷', shape: 'hen', size: 0.42, back: wildBack, fin: ['236,214,140', 0.5], art(g, r) { glow(g, 1120, 520, 110, 120, '40,34,30', 0.75); inFin(g, 'tail', (a, b, y0, y1) => glow(g, (a + b) / 2, y1 - 40, 300, 90, '250,170,60', 0.7)); } },
+];
+const sheet = (w, h) => { const c = document.createElement('canvas'); c.width = w; c.height = h; const g = c.getContext('2d'); g.scale(w / W, h / H); return [c, g]; };
+const scales = (rows, f) => { const dy = SKIN / rows; for (let i = 40; i >= 0; i--) for (let j = 0; j <= rows; j++) f(470 + (i + j % 2 / 2) * 40, 6 + j * dy, 36, dy * 0.66); }; // 앞 비늘이 뒤 비늘을 덮도록 꼬리부터 얹는다
+const oval = (g, x, y, a, b) => { g.beginPath(); g.ellipse(x, y, a, b, 0, 0, 7); g.fill(); }, lid = (g, x, s, w) => { g.strokeStyle = s; g.lineWidth = w; g.beginPath(); g.ellipse(x, 430, 158, 236, 0, -1.15, 1.25); g.stroke(); };
+/** 요철은 모든 품종이 함께 쓴다 */
+function relief() {
+  const [c, h] = sheet(W / 2, H / 2); h.fillStyle = '#808080'; h.fillRect(0, 0, W, H);
+  scales(11, (x, y, a, b) => { const f = h.createLinearGradient(x - a, 0, x + a, 0); f.addColorStop(0, '#5c5c5c'); f.addColorStop(0.9, '#bcbcbc'); f.addColorStop(1, '#8a8a8a'); h.fillStyle = f; oval(h, x, y, a, b); });
+  lid(h, 334, '#2c2c2c', 12); lid(h, 316, '#d8d8d8', 16); h.strokeStyle = '#202020'; h.lineWidth = 14; h.beginPath(); h.moveTo(0, 300); h.quadraticCurveTo(60, 330, 112, 420); h.stroke(); h.fillStyle = '#808080'; h.fillRect(0, SKIN, W, H); return new THREE.CanvasTexture(c);
+}
+/** 품종 하나의 무늬. 가로는 코에서 꼬리, 세로는 등에서 배, 아래쪽은 지느러미와 눈 */
+function paint(kind, seed) {
+  const [c, g] = sheet(W / 2, H / 2), [q, p] = sheet(W / 2, H / 2), r = rng(seed), B = kind.back, tone = (k, m = 1) => { let i = 1; while (i < B.length - 1 && B[i][0] < k) i++; const a = B[i - 1], b = B[i], f = max(0, min(1, (k - a[0]) / (b[0] - a[0]))); return [1, 2, 3].map(n => min(255, (a[n] + (b[n] - a[n]) * f) * m) | 0).join(); };
+  for (let y = 0; y < SKIN; y += 8) { g.fillStyle = p.fillStyle = `rgb(${tone(y / SKIN)})`; g.fillRect(0, y, W, 9); p.fillRect(0, y, 560, 9); }
+  kind.art(g, r); // 몸 무늬 위에 비늘 결을 얹는다. 지느러미 무늬는 아래에서 다시 그린다
+  scales(11, (x, y, a, b) => { const k = y / SKIN, e = 0.42 * (1 - k * 0.6); speck(g, x + 10, y, a * 0.55, `rgba(255,255,246,${0.05 + 0.14 * r()})`, 1.1); for (const [d, w, c] of [[0, 5, rgba('24,22,18', e)], [-5, 3, `rgba(255,255,250,${0.16 + 0.14 * r()})`]]) { g.strokeStyle = c; g.lineWidth = w; g.beginPath(); g.ellipse(x + d, y, a, b * 0.86, 0, -1.05, 1.05); g.stroke(); } }); // 비늘 끝만 초승달처럼
+  const fade = p.createLinearGradient(400, 0, 540, 0); fade.addColorStop(0, '#000'); fade.addColorStop(1, 'rgba(0,0,0,0)'); p.globalCompositeOperation = 'destination-in'; p.fillStyle = fade; p.fillRect(0, 0, 560, SKIN); g.drawImage(q, 0, 0, W, H); // 매끈한 머리
+  for (let i = 0; i < 1100; i++) speck(g, r() * (r() < 0.6 ? 560 : W), 330 * r() ** 1.8, 0.8 + 2.1 * r() ** 2, `rgba(34,28,18,${0.25 + 0.4 * r()})`);
+  g.fillStyle = 'rgba(28,24,18,.7)'; g.fillRect(330, 0, W, 14); glow(g, 350, 420, 210, 210, '252,246,226', 0.26); lid(g, 350, 'rgba(188,92,76,.3)', 26); lid(g, 330, 'rgba(48,36,26,.6)', 9); lid(g, 321, 'rgba(255,248,226,.4)', 4);
+  g.strokeStyle = 'rgba(48,30,20,.8)'; g.lineWidth = 8; g.beginPath(); g.moveTo(0, 300); g.quadraticCurveTo(60, 330, 112, 420); g.stroke(); speck(g, 92, 150, 7, 'rgba(24,16,10,.85)'); // 입과 콧구멍
+  // 지느러미: 얇은 막, 품종 무늬, 끝에서 갈라지는 살
+  g.clearRect(0, SKIN, W, H - SKIN); const y0 = SKIN + 10, y1 = H - 4, [col, thick] = kind.fin; for (const [n, [a, b]] of Object.entries(FINS)) { g.fillStyle = rgba(col, n === 'arm' || n === 'belly' ? thick * 0.4 : thick); g.fillRect(a, y0, b - a, y1 - y0); }
+  g.save(); g.beginPath(); g.rect(0, SKIN, 1760, H); g.clip(); kind.art(g, r); const root = g.createLinearGradient(0, y0, 0, y0 + 70); root.addColorStop(0, `rgb(${tone(0.35)})`); root.addColorStop(1, rgba(tone(0.35), 0)); g.fillStyle = root; g.fillRect(0, y0 - 10, 1760, 80);
+  for (let x = 10; x < 1760; x += 21) { const w = 3 * (r() - 0.5); for (const [lw, s] of [[5, 'rgba(60,44,30,.30)'], [2, 'rgba(255,246,220,.5)']]) { g.strokeStyle = s; g.lineWidth = lw; g.beginPath(); g.moveTo(x, y0); g.lineTo(x + w, y0 + 120); g.lineTo(x + w - 5, y1); g.moveTo(x + w, y0 + 120); g.lineTo(x + w + 6, y1); g.stroke(); } }
+  g.globalCompositeOperation = 'destination-out'; const thin = g.createLinearGradient(0, y1 - 70, 0, y1); thin.addColorStop(0, 'rgba(0,0,0,0)'); thin.addColorStop(1, 'rgba(0,0,0,.35)'); g.fillStyle = thin; g.fillRect(0, y1 - 70, 1760, 80); for (let x = 20; x < 1760; x += 21) speck(g, x, y1 + 6, 12, '#000'); g.restore();
+  // 눈: 검은 눈동자, 금빛 안테, 은빛 홍채
+  g.fillStyle = `rgb(${tone(0.1)})`; g.fillRect(1790, SKIN, 258, 256); for (const [w, v] of [[104, '#87795a'], [95, '#c9c6ae'], [78, '#b9c4bd'], [62, '#e0bd62'], [55, '#7c5a22'], [51, '#040405']]) speck(g, ...EYE, w, v); if (kind.shape === 'bitterling') glow(g, EYE[0], EYE[1] - 78, 60, 26, '220,60,36', 0.8);
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; return t;
+}
+function mesh(nu, nv, at, soft = () => 0) { // at(u,v) = [x,y,z, 그림x,그림y], soft = 물살에 나풀대는 정도. 10을 넘으면 노처럼 젓는 가슴지느러미
+  const p = [], q = [], w = [], id = []; for (let i = 0; i <= nu; i++) for (let j = 0; j <= nv; j++) { const [x, y, z, a, b] = at(i / nu, j / nv); p.push(x, y, z); q.push(...uv(a, b)); w.push(soft(i / nu, j / nv)); if (i && j) { const k = p.length / 3 - 1, o = k - nv - 1; id.push(o - 1, k - 1, o, o, k - 1, k); } }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(q, 2)); g.setAttribute('soft', new THREE.Float32BufferAttribute(w, 1)); g.setIndex(id); g.computeVertexNormals(); return g;
+}
+function body(o) {
+  const get = k => { const pts = new THREE.SplineCurve(k.map(a => new THREE.Vector2(...a))).getPoints(200); return u => { let i = 1; while (i < 200 && pts[i].x < u) i++; const a = pts[i - 1], b = pts[i], f = max(0, min(1, (u - a.x) / (b.x - a.x || 1))); return a.y + (b.y - a.y) * f; }; }, top = get(o.top), low = get(o.low), wide = get(o.wide), L = o.L;
+  const bulge = (u, c) => 0.006 * smooth(0.13 * L, 0.225 * L, u) * (1 - smooth(0.236 * L, 0.256 * L, u)) * smooth(-0.95, -0.2, c) * (1 - smooth(0.35, 0.8, c)); // 볼록한 아가미뚜껑
+  const parts = [mesh(72, 36, (k, v) => { const u = L * k ** 1.2, a = v * 2 * PI, m = (top(u) + low(u)) / 2, h = (top(u) - low(u)) / 2, end = smooth(-0.004, 0.012, u) ** 0.5, c = cos(a), s = sin(a); return [-(wide(u) + bulge(u, c)) * Math.sign(s) * Math.abs(s) ** 0.94 * end, m + h * c * end, 0.5 - u, u / L * W, 6 + (SKIN - 12) * (v < 0.5 ? v * 2 : 2 - v * 2)]; })];
+  const fy = v => SKIN + 12 + 242 * v, cell = (n, k) => FINS[n][0] + 6 + (FINS[n][1] - FINS[n][0] - 12) * k, fl = o.flow;
+  for (const [n, base] of [['dorsal', top], ['anal', low]]) { const [u0, u1, tip, lean] = o[n]; parts.push(mesh(18, 10, (k, v) => { const u = u0 + (u1 - u0) * k, l = tip * (0.55 + 0.45 * sin(PI * min(1, 0.2 + k * 0.7))) * (1 - 0.3 * k); return [0, base(u) - 0.005 * Math.sign(tip) + l * v, 0.5 - u - lean * v * (0.55 + 0.45 * k), cell(n, k), fy(v)]; }, (k, v) => fl * v * v)); }
+  parts.push(mesh(28, 18, (k, v) => { const s = k * 2 - 1, [hh, l] = o.tail(s, v); return [0, 0.0015 + s * hh, 0.5 - L + 0.012 - l * v, cell('tail', k), fy(v)]; }, (k, v) => fl * v * v));
+  const arm = 0.265 * L, ax = wide(arm), ay = low(arm) * 0.25;
+  for (const s of [-1, 1]) {
+    parts.push(mesh(10, 6, (k, v) => { const q = (k - 0.5) * (0.2 + 1.1 * v ** 0.7), l = 0.1 * v; return [s * (ax * 0.93 + l * cos(q) * 0.6), ay - l * 0.32 + 0.01 * sin(PI * v) + (0.5 - k) * 0.022 * (1 - v), 0.5 - arm - l * 0.6 - l * sin(q) * 0.85, cell('arm', k), fy(v)]; }, (k, v) => s * (10 + 1.5 * v)));
+    parts.push(mesh(8, 6, (k, v) => [s * (0.018 + 0.028 * v), low(0.46 * L) + 0.008 - 0.05 * v, 0.5 - 0.46 * L - 0.055 * v - k * (0.02 + 0.03 * v), cell('belly', k), fy(v)], (k, v) => v * v));
+    const [R, y] = o.eye, u = 0.12 * L, e = new THREE.SphereGeometry(R, 22, 16), p = e.attributes.position, q = e.attributes.uv; for (let i = 0; i < p.count; i++) { const a = min(118, Math.acos(max(-1, min(1, p.getX(i) * s / R))) / (PI / 2) * 104), l = hypot(p.getY(i), p.getZ(i)) || 1; q.setXY(i, ...uv(EYE[0] + p.getZ(i) / l * a, EYE[1] - p.getY(i) / l * a)); }
+    e.scale(0.55, 1, 1).rotateZ(s * 0.12).translate(s * (wide(u) - R * 0.2), y, 0.5 - u); e.setAttribute('soft', new THREE.Float32BufferAttribute(new Float32Array(p.count), 1)); parts.push(e);
+  }
+  return mergeGeometries(parts);
+}
+const BEND = `attribute vec3 move; attribute float soft; vec2 bend(float z){ float k=clamp(.62-z,0.,1.2), a=move.y*.105, w=k*7.-move.x; return vec2(a*k*k*sin(w)-move.z*k*k*.42, a*(2.*k*sin(w)+7.*k*k*cos(w))-move.z*k*.84); }\n`; // 옆으로 밀린 거리와 기울기
+const wiggle = sh => { sh.vertexShader = BEND + sh.vertexShader.replace('#include <beginnormal_vertex>', '#include <beginnormal_vertex>\n { float b=bend(position.z).y; objectNormal=normalize(vec3(objectNormal.x, objectNormal.y, objectNormal.z+objectNormal.x*b)); }').replace('#include <begin_vertex>', `#include <begin_vertex>
+  { float s=abs(soft); if(s>9.){ s-=10.; float f=sin(move.x*.9+position.z*26.+sign(soft)); transformed.y+=s*.016*f; transformed.z+=s*.012*cos(move.x*.9+sign(soft)); }
+    else transformed.x+=s*.014*sin(move.x*.9+position.z*17.+position.y*13.); transformed.x+=bend(position.z).x; }`); };
+
+/** 물속에 떼를 풀어 놓는다. ripple(x,z,세기) */
+export function brookFish(scene, ripple) {
+  const school = swim(), bump = relief(), forms = {}, depth = new THREE.MeshDepthMaterial({ side: THREE.DoubleSide }); depth.onBeforeCompile = wiggle;
+  const groups = KINDS.map((kind, i) => {
+    const mine = school.fish.filter(f => f.kind === i), geo = (forms[kind.shape] ??= body(SHAPE[kind.shape])).clone(), move = new THREE.InstancedBufferAttribute(new Float32Array(mine.length * 3), 3); move.setUsage(THREE.DynamicDrawUsage); geo.setAttribute('move', move);
+    const mat = new THREE.MeshPhysicalMaterial({ map: paint(kind, 77 + i * 13), bumpMap: bump, bumpScale: 0.7, roughness: 0.36, metalness: 0, iridescence: 0.3, iridescenceIOR: 1.38, iridescenceThicknessMaximum: 420, clearcoat: 0.35, clearcoatRoughness: 0.24, side: THREE.DoubleSide, forceSinglePass: true, transparent: true, envMapIntensity: 2.1 }); mat.onBeforeCompile = wiggle;
+    const m = new THREE.InstancedMesh(geo, mat, mine.length); m.name = kind.name; m.castShadow = m.receiveShadow = true; m.frustumCulled = false; m.customDepthMaterial = depth; scene.add(m); return { m, mine, move };
+  });
+  const M = new THREE.Matrix4(), Q = new THREE.Quaternion(), E = new THREE.Euler(), P = new THREE.Vector3(), S = new THREE.Vector3();
+  return { school, update(dt, t, watcher) {
+    if (dt) school.step(dt, t, watcher, (x, z) => ripple(x, z, 0.35));
+    for (const { m, mine, move } of groups) { mine.forEach((f, i) => { m.setMatrixAt(i, M.compose(P.set(f.x, f.y, f.z), Q.setFromEuler(E.set(max(-0.5, min(0.5, -(f.climb ?? 0) * 1.6)), f.yaw, -f.turn * 0.5 + 0.2 * sin(t * 0.6 + f.way), 'YXZ')), S.setScalar(f.size))); move.setXYZ(i, f.beat, f.amp, f.turn); }); m.instanceMatrix.needsUpdate = move.needsUpdate = true; } // 이따금 몸을 기울여 옆구리를 반짝인다
+  } };
+}

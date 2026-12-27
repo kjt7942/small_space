@@ -79,15 +79,15 @@ function tap(cx, cy) {
   const d = pearls.find(q => q.state === 'rest' && nearRay(q.m.position, Math.max(q.r * 1.5, away(q.m.position) * 0.014))); if (d) return fetchDew(d);
   if (nearRay(wellPos, G.WELL.r)) return carrying ? pour() : ant.walkTo(G.WELL.x + 0.3, G.WELL.z + G.WELL.r + 0.6);
   const at = y => { const o = ray.ray.origin, d = ray.ray.direction; return hit.copy(d).multiplyScalar((y - o.y) / d.y).add(o); }; // 시선이 그 높이에서 닿는 곳
-  if (p && G.height(p.x, p.z) < G.WATER_Y - 0.06) { const b = at(G.BRIDGE.y); if (!G.onBridge(b.x, b.z)) { const w = at(G.WATER_Y); ripple(w.x, w.z, 1); audio?.drop(w, 0.3); critters?.fish.scare(w.x, w.z); return; } } // 물을 건드리면 물결이 일고 송사리가 흩어진다
+  if (p && G.height(p.x, p.z) < G.WATER_Y - 0.06) { const b = at(G.BRIDGE.y); if (!G.onBridge(b.x, b.z)) { const w = at(G.WATER_Y); ripple(w.x, w.z, 1); audio?.drop(w, 0.3); critters?.fish.scare(w.x, w.z); return; } } // 물을 건드리면 물결이 일고 물고기가 흩어진다
   if (p) { errand++; ant.walkTo(p.x, p.z, carrying ? () => pour() : undefined); }
 }
 let peek = null, onLog = 0;
 /** 다리 위에 멈춰 서면 물속을 들여다본다. 다리를 떠나거나 손으로 시점을 바꾸면 그만둔다 */
 function peer(dt) {
   if (!ant || fixed || !started) return; const on = G.onBridge(ant.pos.x, ant.pos.z); onLog = on && ant.pos.distanceTo(peer.was) < 0.002 ? onLog + dt : 0; peer.was.copy(ant.pos);
-  if (!peek && onLog > 0.9 && mode === 'follow' && !peer.done) { peek = { d: want.d, a: want.a, y: want.y }; Object.assign(want, { d: Math.min(want.d, 6.8), a: 58, y: 0 }); }
-  if (peek && on) { const f = critters?.fish.fish[0]; if (f) ant.lookAt(peer.eye.set(f.x, f.y, f.z)); want.x = (ant.pos.x + G.BRIDGE.x) / 2; want.z = G.BRIDGE.z + 0.95; }
+  if (!peek && onLog > 0.9 && mode === 'follow' && !peer.done) { peek = { d: want.d, a: want.a, y: want.y }; Object.assign(want, { d: Math.min(want.d, 6.5), a: 50, y: 0 }); }
+  if (peek && on) { const f = critters?.fish.fish[0]; if (f) ant.lookAt(peer.eye.set(f.x, f.y, f.z)); want.x = (ant.pos.x + G.BRIDGE.x) / 2; want.z = G.BRIDGE.z + 0.85; }
   if (!on) { if (peek) { Object.assign(want, peek); ant.lookAt(null); peek = null; } peer.done = false; }
 }
 peer.eye = new V3(); peer.was = new V3(); const free = () => { if (peek) { peek = null; peer.done = true; ant.lookAt(null); } };
