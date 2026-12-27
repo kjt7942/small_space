@@ -41,7 +41,7 @@ export function hopper(seed = 3) {
       const p = abs(z) < 9.5 && bank(over ? -me.side : me.side, z), d = p ? hypot(p.x - me.x, p.z - me.z) : 0; if (d > (over ? 1.6 : 2.1) && d < 4.2) list.push({ ...p, how: 'hop' }); else if (n % 3 === 2) me.dir *= -1;
     } return list.sort((a, b) => abs(facing(a)) - abs(facing(b)))[0] ?? null;
   }
-  me.go = far => { if (me.mode === 'hop' || me.mode === 'ready') return; if (far && me.goal?.how === 'hop') return; if (me.mode === 'sit') begin(far || me.calm <= 0 ? hopTo(far) : walkTo(), far); else me.scared = true; };
+  me.go = far => { if (me.mode === 'hop' || me.mode === 'ready') return; if (far && me.goal?.how === 'hop') return; if (me.mode === 'sit') begin((far || me.calm <= 0 ? hopTo(far) : null) ?? walkTo(), far); else me.scared = true; };
   function begin(g, far) { me.goal = g; me.t = 0; if (!g) { me.wait = 2; return; } g.fast = far; const turn = facing(g);
     if (abs(turn) > (g.how === 'hop' ? 0.5 : 0.35)) gait('turn', { x: me.x, z: me.z, yaw: me.yaw + max(-TURN, min(TURN, turn)) }); // 크게 돌아야 하면 먼저 제자리에서 돈다
     else if (g.how === 'walk') gait('walk', { x: g.x, z: g.z, yaw: me.yaw + turn }); else { me.mode = 'ready'; } }

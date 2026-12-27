@@ -90,10 +90,20 @@ export function clearance(x, z) {
 }
 // 낙엽버섯 무리: 해를 등진 바위 앞(+z)과 디딤돌 곁. 여기는 이끼가 성기고 낙엽이 쌓인다
 const by = (i, deg, kind, r, n) => { const o = ROCKS[i], a = deg * Math.PI / 180, d = o.r + r * 0.62; return { x: o.x + Math.cos(a) * d, z: o.z + Math.sin(a) * d, r, kind, n }; };
-export const FUNGI = [by(0, 78, 'orange', 0.95, 28), by(1, 100, 'pink', 0.6), by(2, 62, 'cream', 1.0, 21), by(3, 118, 'orange', 0.85), by(4, 50, 'pink', 0.55), by(5, 112, 'cream', 0.9), by(6, 40, 'orange', 0.8), by(7, 88, 'cream', 0.9), { x: -11.25, z: 3.05, r: 0.42, kind: 'pink', n: 5 }];
+export const FUNGI = [by(0, 78, 'orange', 0.95, 28), by(1, 100, 'pink', 0.6), by(2, 62, 'cream', 1.0, 21), by(3, 118, 'orange', 0.85), by(4, 50, 'pink', 0.55), by(5, 112, 'cream', 0.9), by(6, 40, 'orange', 0.8), by(7, 88, 'cream', 0.9), { x: -11.2, z: 3.6, r: 0.42, kind: 'pink', n: 5 }];
 const litter = (x, z) => { let m = 1; for (const o of FUNGI) { const d = Math.hypot(x - o.x, z - o.z); if (d < o.r * 1.5) m = Math.min(m, 0.05 + 0.95 * smooth(o.r * 0.8, o.r * 1.5, d)); } return m; };
 /** 이끼가 얼마나 빽빽한지 0..1 */
 export const mossMask = (x, z) => litter(x, z) * (1 - smooth(0.08, 0.5, pathMask(x, z))) * (1 - smooth(0.45, 0.8, brookMask(x, z))) * smooth(-0.05, 0.25, clearance(x, z)) * smooth(0.2, 0.36, fbm(x * 0.45 + 80, z * 0.45 + 3, 3) + 0.08);
+export const CAPS = { cream: { n: 17, R: 0.25 }, orange: { n: 24, R: 0.175 }, pink: { n: 9, R: 0.19 } }; // 무리의 버섯 수, 갓 반지름
+/** 버섯 하나하나의 자리. 무리마다 list = [x, z, 크기, 돌린 각] */
+export const STEMS = FUNGI.map((o, i) => { const r = rng(700 + i * 13), k = CAPS[o.kind], n = o.n ?? k.n, out = []; let clump = null;
+  for (let t = 0; t < 500 && out.length < n; t++) {
+    if (!clump || r() < (o.kind === 'cream' ? 0.3 : 0.45)) { const a = r() * 6.283, d = o.r * Math.sqrt(r()) * 0.95; clump = [o.x + Math.cos(a) * d, o.z + Math.sin(a) * d]; }
+    const a = r() * 6.283, d = 0.12 + 0.34 * r(), x = clump[0] + Math.cos(a) * d, z = clump[1] + Math.sin(a) * d, s = 0.62 + 0.5 * r() ** 0.8;
+    if (Math.hypot(x - o.x, z - o.z) > o.r * 1.1 || clearance(x, z) < 0.03 || stand(x, z) > height(x, z) || height(x, z) < -0.3 || out.some(q => Math.hypot(q[0] - x, q[1] - z) < k.R * (q[2] + s) * 0.78)) continue; out.push([x, z, s, r() * 6.283]);
+  } return { ...o, list: out }; });
+/** 가장 가까운 버섯 자루까지의 거리(무리에서 멀면 9) */
+export function stemDist(x, z) { let m = 9; for (const o of STEMS) if (Math.abs(x - o.x) < o.r + 1 && Math.abs(z - o.z) < o.r + 1) for (const q of o.list) m = Math.min(m, Math.hypot(x - q[0], z - q[1])); return m; }
 export const onBridge = (x, z) => Math.abs(x - BRIDGE.x) < BRIDGE.half && Math.abs(z - BRIDGE.z) < BRIDGE.width;
-/** 개미가 설 수 있는가 */
-export const walkable = (x, z, r = 0.35) => x > -BOUND.x && x < BOUND.x && z > BOUND.z0 && z < BOUND.z1 && (onBridge(x, z) || (clearance(x, z) > r && height(x, z) > WATER_Y + 0.06));
+/** 개미가 설 수 있는가. 자루에서는 머리가 닿지 않을 만큼(0.62)만 떨어지면 된다 */
+export const walkable = (x, z, r = 0.35) => x > -BOUND.x && x < BOUND.x && z > BOUND.z0 && z < BOUND.z1 && (onBridge(x, z) || (clearance(x, z) > r && stemDist(x, z) > Math.min(r, 0.62) && height(x, z) > WATER_Y + 0.06));

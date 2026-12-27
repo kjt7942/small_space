@@ -1,4 +1,4 @@
-﻿import { BOUND, walkable, height, WATER_Y, onBridge, mossMask, BRIDGE } from './ground.js';
+﻿import { BOUND, walkable, height, WATER_Y, onBridge, mossMask, stemDist, BRIDGE } from './ground.js';
 
 const w = 8 * BOUND.x + 1, n = w * (4 * (BOUND.z1 - BOUND.z0) + 1);
 const X = i => i % w / 4 - BOUND.x, Z = i => (i / w | 0) / 4 + BOUND.z0;
@@ -10,7 +10,7 @@ const neighbors = new Int32Array(n*8);
 // 물가에 여유를 두고 다리 입구 양쪽은 중앙으로 유도한다.
 for (let i = 0; i < n; i++) {
   const x = X(i), z = Z(i);
-  if (!walkable(x,z,.55)) continue;
+  if (!walkable(x,z,.55) || stemDist(x,z)<.62) continue;
   if (onBridge(x,z)) {
     if (Math.abs(z - BRIDGE.z) < .12) cost[i] = 1;
   } else if (height(x,z) > WATER_Y + .26) cost[i] = mossMask(x,z) > .45 ? 2 : 1;
@@ -22,6 +22,12 @@ for (let i=0;i<n;i++) if(cost[i]) {
     if (k>=4 && (!cost[i+Math.sign(dir)*w] || !cost[j-Math.sign(dir)*w])) continue;
     neighbors[i*8+k]=j;
   }
+}
+// 버섯 무리 속처럼 둘러싸여 갈 수 없는 칸은 지운다. 거기를 누르면 닿을 수 있는 가장 가까운 곳까지 간다.
+{
+  const seen=new Uint8Array(n), todo=[nearest(1,6)]; seen[todo[0]]=1;
+  while (todo.length) { const i=todo.pop(); for (let k=0;k<8;k++) { const j=neighbors[i*8+k]; if (j && !seen[j]) { seen[j]=1; todo.push(j); } } }
+  for (let i=0;i<n;i++) if (!seen[i]) cost[i]=0;
 }
 function nearest(x,z) {
   const ix=Math.round((x+BOUND.x)*4), iz=Math.round((z-BOUND.z0)*4);
@@ -86,7 +92,7 @@ export function route(x,z,tx,tz) {
     while (b>0 && clear(path[a],path[b-1])) b--;
     points.push([X(path[b]),Z(path[b])]); a=b;
   }
-  if (walkable(tx,tz) && Math.hypot(tx-X(end),tz-Z(end))<.19) {
+  if (walkable(tx,tz) && stemDist(tx,tz)>.62 && Math.hypot(tx-X(end),tz-Z(end))<.19) {
     if (points.length) points.pop();
     points.push([tx,tz]);
   } else if (!points.length) points.push([X(end),Z(end)]);

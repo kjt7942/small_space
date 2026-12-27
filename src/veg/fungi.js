@@ -1,16 +1,16 @@
 // 낙엽버섯 세 가지: 크림빛 큰낙엽버섯, 주황 애기낙엽버섯, 분홍 앵두낙엽버섯. 바위 그늘의 낙엽 더미에서 무리 지어 난다
 import * as T from 'three';
 import { LOW } from '../shared.js';
-import { height, clearance, rng, stand, noise, FUNGI } from '../ground.js';
+import { height, clearance, rng, stand, noise, CAPS, STEMS } from '../ground.js';
 import { Builder, arc } from '../boong/plants.js';
 import { instanced } from '../boong/world.js';
 
 const { sin, cos, PI, min, max, abs, exp } = Math, V = (...a) => new T.Vector3(...a), mix = (a, b, t) => a + (b - a) * t, step = (a, b, x) => { const t = min(1, max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); }, C = h => new T.Color(h);
 /** R 갓 반지름, H 갓 높이(반지름의 배), ribs 골 수, dent 골 깊이, gills 주름살 수, stem [길이, 굵기] */
 const KINDS = {
-  cream: { n: 17, R: 0.25, H: [0.62, 0.20], ribs: 27, dent: 0.055, gills: 22, stem: [0.7, 0.0155], rib: C(0xb08a5c), groove: C(0x6f4a28), eye: C(0x5c3517), edge: C(0xc4a377), under: C(0xa68560), foot: C(0x3d2414), neck: C(0xa87c4e), wavy: 1, heart: 0.40 },
-  orange: { n: 24, R: 0.175, H: [1.12, 0.62], ribs: 15, dent: 0.105, gills: 15, stem: [0.92, 0.0088], rib: C(0xd2791a), groove: C(0x843c08), eye: C(0x7c3408), edge: C(0xda8f30), under: C(0xb89a6c), foot: C(0x0e0806), neck: C(0x4a2110), wavy: 0.25, heart: 0.30 },
-  pink: { n: 9, R: 0.19, H: [0.86, 0.36], ribs: 18, dent: 0.032, gills: 16, stem: [0.8, 0.0105], rib: C(0xb0495c), groove: C(0x842a3c), eye: C(0x5e0c1c), edge: C(0xc87484), under: C(0xc0a29c), foot: C(0x2e100b), neck: C(0xa04c3e), wavy: 0.35, heart: 0.46, dust: true },
+  cream: { ...CAPS.cream, H: [0.62, 0.20], ribs: 27, dent: 0.055, gills: 22, stem: [0.7, 0.0155], rib: C(0xb08a5c), groove: C(0x6f4a28), eye: C(0x5c3517), edge: C(0xc4a377), under: C(0xa68560), foot: C(0x3d2414), neck: C(0xa87c4e), wavy: 1, heart: 0.40 },
+  orange: { ...CAPS.orange, H: [1.12, 0.62], ribs: 15, dent: 0.105, gills: 15, stem: [0.92, 0.0088], rib: C(0xd2791a), groove: C(0x843c08), eye: C(0x7c3408), edge: C(0xda8f30), under: C(0xb89a6c), foot: C(0x0e0806), neck: C(0x4a2110), wavy: 0.25, heart: 0.30 },
+  pink: { ...CAPS.pink, H: [0.86, 0.36], ribs: 18, dent: 0.032, gills: 16, stem: [0.8, 0.0105], rib: C(0xb0495c), groove: C(0x842a3c), eye: C(0x5e0c1c), edge: C(0xc87484), under: C(0xc0a29c), foot: C(0x2e100b), neck: C(0xa04c3e), wavy: 0.35, heart: 0.46, dust: true },
 };
 function model(k, open, seed, fine) {
   const b = new Builder(), r = rng(seed), R = k.R * mix(0.72, 1.12, open) * (0.92 + 0.16 * r()), H = R * mix(k.H[0], k.H[1], open), F = mix(1.52, 1.2, open), len = k.stem[0] * mix(0.86, 1.12, r()), ph = r() * 9, m = k.gills * (fine ? 8 : 4), c = new T.Color();
@@ -35,18 +35,9 @@ function model(k, open, seed, fine) {
   skin(under, fine ? 12 : 5, false, (t, a) => c.copy(k.under).multiplyScalar(mix(0.62, 1, ridge(a)) * mix(0.7, 1, step(0, 0.35, t))), [0, 0.35, 0.4, 0.75]);
   return b.build();
 }
-/** 무리마다 자리를 고른다: [x, z, 크기, 돌린 각] */
-export function spots() {
-  return FUNGI.map((o, i) => { const r = rng(700 + i * 13), k = KINDS[o.kind], n = o.n ?? k.n, out = []; let clump = null;
-    for (let t = 0; t < 500 && out.length < n; t++) {
-      if (!clump || r() < (o.kind === 'cream' ? 0.3 : 0.45)) { const a = r() * 6.283, d = o.r * Math.sqrt(r()) * 0.95; clump = [o.x + cos(a) * d, o.z + sin(a) * d]; }
-      const a = r() * 6.283, d = 0.12 + 0.34 * r(), x = clump[0] + cos(a) * d, z = clump[1] + sin(a) * d, s = 0.62 + 0.5 * r() ** 0.8;
-      if (Math.hypot(x - o.x, z - o.z) > o.r * 1.1 || clearance(x, z) < 0.03 || stand(x, z) > height(x, z) || height(x, z) < -0.3 || out.some(q => Math.hypot(q[0] - x, q[1] - z) < k.R * (q[2] + s) * 0.78)) continue; out.push([x, z, s, r() * 6.283]);
-    } return { ...o, list: out }; });
-}
 export function fungi(scene, mat, leafGeos, leafMat) {
   leafMat.color.setRGB(0.25, 0.29, 0.34); // 젖어 삭은 낙엽
-  const all = spots(), O = new T.Object3D(), put = (x, y, z, s, yaw, tx = 0, tz = 0) => { O.position.set(x, y, z); O.rotation.set(tx, yaw, tz); O.scale.setScalar(s); O.updateMatrix(); return O.matrix.clone(); }, V5 = LOW ? 3 : 5;
+  const all = STEMS, O = new T.Object3D(), put = (x, y, z, s, yaw, tx = 0, tz = 0) => { O.position.set(x, y, z); O.rotation.set(tx, yaw, tz); O.scale.setScalar(s); O.updateMatrix(); return O.matrix.clone(); }, V5 = LOW ? 3 : 5;
   for (const kind in KINDS) {
     const mats = Array.from({ length: V5 }, () => []); let i = 0; for (const o of all) if (o.kind === kind) for (const [x, z, s, yaw] of o.list) mats[i++ % V5].push(put(x, height(x, z), z, s, yaw));
     mats.forEach((q, v) => q.length && instanced(scene, model(KINDS[kind], v / (V5 - 1), 40 + v * 17 + KINDS[kind].ribs, !LOW), mat, q, { tint: (c, j) => c.setScalar(0.88 + 0.2 * noise(j * 3.7 + v, 2.2)) }));
