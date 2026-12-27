@@ -1,0 +1,76 @@
+// 정원의 땅. 화면 코드와 떨어진 순수 계산이라 Node에서도 돈다.
+// 길이 1 = 개미 몸길이. +x 오른쪽, +z 보는 사람 쪽, 담벼락은 z = WALL_Z.
+export const WALL_Z = -15, BOUND = { x: 17, z0: -13.5, z1: 12 }, WATER_Y = -0.5;
+
+export const PATH = [[-3, 14], [-1.5, 9.5], [1, 6], [0.4, 2], [2.6, -1.5], [6, -4], [9, -8], [9.5, -14]];
+export const TRAIL = [[0.6, 3.2], [-3.4, 1.8], [-7, 1.2], [-11, 2.6], [-17, 1.5]]; // 다리를 건너는 샛길
+export const BROOK = [[-9, -16], [-8, -10], [-4.8, -6], [-6.2, -1.5], [-7, 3], [-5.6, 7], [-8.5, 11.5], [-9, 17]];
+export const WELL = { x: 4.4, z: -5.2, r: 1.15 };
+export const LAMP = { x: 11.5, z: -13, r: 0.9 };
+export const BRIDGE = { x: -6.75, z: 1.25, half: 2.3, width: 0.42, y: 0.42 }; // x축과 나란한 나뭇가지
+// 큰 돌. s = 반지름쯤, h = 땅 위 높이 비율
+export const ROCKS = [
+  { x: -1.9, z: -3.4, s: 1.9, r: 1.8, yaw: 0.4, id: 0 }, { x: 5.2, z: 3.8, s: 1.5, r: 1.4, yaw: 2.1, id: 1 },
+  { x: -10.8, z: -3.6, s: 2.4, r: 2.3, yaw: 1.2, id: 2 }, { x: 12.2, z: -2.2, s: 2.2, r: 2.1, yaw: 4.0, id: 3 },
+  { x: -3.6, z: 6.4, s: 0.9, r: 0.8, yaw: 5.1, id: 1 }, { x: 9.6, z: 7.6, s: 1.8, r: 1.7, yaw: 3.3, id: 0 },
+  { x: -12.5, z: 8.2, s: 1.7, r: 1.6, yaw: 0.9, id: 3 }, { x: 0.6, z: -10.2, s: 2.1, r: 2.0, yaw: 2.8, id: 2 },
+];
+
+const hash = (x, y) => { let h = Math.imul(x, 374761393) + Math.imul(y, 668265263) | 0; h = Math.imul(h ^ (h >>> 13), 1274126177); return ((h ^ (h >>> 16)) >>> 0) / 4294967296; };
+export function noise(x, y) {
+  const i = Math.floor(x), j = Math.floor(y), a = x - i, b = y - j, u = a * a * (3 - 2 * a), v = b * b * (3 - 2 * b);
+  return (hash(i, j) * (1 - u) + hash(i + 1, j) * u) * (1 - v) + (hash(i, j + 1) * (1 - u) + hash(i + 1, j + 1) * u) * v;
+}
+export const fbm = (x, y, n = 4) => { let s = 0, a = 0.5, f = 1; for (let i = 0; i < n; i++, a /= 2, f *= 2.03) s += a * noise(x * f + i * 17.3, y * f - i * 9.1); return s; };
+export const smooth = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
+/** 씨앗이 고정된 난수. 모든 배치는 이것만 쓴다(새로 열어도 같은 정원) */
+export const rng = seed => () => { seed = seed + 0x6D2B79F5 | 0; let t = Math.imul(seed ^ seed >>> 15, 1 | seed); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
+
+// 꺾은선을 캣멀롬으로 잘게 나눠 둔다
+function curve(p, n = 14) {
+  const out = [], at = i => p[Math.min(p.length - 1, Math.max(0, i))];
+  for (let i = 0; i < p.length - 1; i++) for (let k = 0; k < n; k++) {
+    const t = k / n, [a, b, c, d] = [at(i - 1), at(i), at(i + 1), at(i + 2)];
+    out.push([0, 1].map(j => 0.5 * (2 * b[j] + (c[j] - a[j]) * t + (2 * a[j] - 5 * b[j] + 4 * c[j] - d[j]) * t * t + (3 * b[j] - a[j] - 3 * c[j] + d[j]) * t * t * t)));
+  }
+  return [...out, p.at(-1)];
+}
+export const lines = { path: curve(PATH), trail: curve(TRAIL), brook: curve(BROOK) };
+export function lineDist(line, x, z) {
+  let m = 1e9;
+  for (let i = 1; i < line.length; i++) {
+    const [ax, az] = line[i - 1], dx = line[i][0] - ax, dz = line[i][1] - az;
+    const t = Math.min(1, Math.max(0, ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz)));
+    m = Math.min(m, (x - ax - dx * t) ** 2 + (z - az - dz * t) ** 2);
+  }
+  return Math.sqrt(m);
+}
+const edge = (x, z) => (fbm(x * 0.9 + 40, z * 0.9, 3) - 0.44) * 1.5;
+/** 0..1. 1이면 맨흙 길 한가운데 */
+export const pathMask = (x, z) => Math.max(1 - smooth(0.45, 1.35, lineDist(lines.path, x, z) + edge(x, z)), 0.9 * (1 - smooth(0.2, 0.95, lineDist(lines.trail, x, z) + edge(x, z))));
+/** 0..1. 1이면 물길 한가운데 */
+export const brookMask = (x, z) => 1 - smooth(0.35, 2.1, lineDist(lines.brook, x, z) + edge(x, z) * 0.7);
+export function height(x, z) {
+  const p = pathMask(x, z), b = brookMask(x, z);
+  let h = (fbm(x * 0.16 + 5, z * 0.16 + 9, 3) - 0.42) * 3.2 + (fbm(x * 0.7, z * 0.7, 3) - 0.44) * 0.7;
+  h += 0.9 * smooth(-9, -15, z) + 0.05;
+  h = Math.max(h, -0.12);
+  h = h * (1 - 0.62 * p) - 0.1 * p;
+  const w = 1 - smooth(WELL.r, WELL.r + 1.6, Math.hypot(x - WELL.x, z - WELL.z)); h = h * (1 - w) + 0.18 * w;
+  return h * (1 - b) + (-1.05 + 0.18 * noise(x * 2.3, z * 2.3)) * b;
+}
+export function normal(x, z, e = 0.06) {
+  const a = height(x - e, z) - height(x + e, z), b = height(x, z - e) - height(x, z + e), l = Math.hypot(a, 2 * e, b);
+  return [a / l, 2 * e / l, b / l];
+}
+/** 큰 것(돌, 우물, 가로등)에서 떨어진 거리. 음수면 그 안 */
+export function clearance(x, z) {
+  let m = Math.min(Math.hypot(x - WELL.x, z - WELL.z) - WELL.r, Math.hypot(x - LAMP.x, z - LAMP.z) - LAMP.r, z - WALL_Z);
+  for (const o of ROCKS) m = Math.min(m, Math.hypot(x - o.x, z - o.z) - o.r);
+  return m;
+}
+/** 이끼가 얼마나 빽빽한지 0..1 */
+export const mossMask = (x, z) => (1 - smooth(0.08, 0.5, pathMask(x, z))) * (1 - smooth(0.45, 0.8, brookMask(x, z))) * smooth(-0.05, 0.25, clearance(x, z)) * smooth(0.2, 0.36, fbm(x * 0.45 + 80, z * 0.45 + 3, 3) + 0.08);
+export const onBridge = (x, z) => Math.abs(x - BRIDGE.x) < BRIDGE.half && Math.abs(z - BRIDGE.z) < BRIDGE.width;
+/** 개미가 설 수 있는가 */
+export const walkable = (x, z, r = 0.35) => x > -BOUND.x && x < BOUND.x && z > BOUND.z0 && z < BOUND.z1 && (onBridge(x, z) || (clearance(x, z) > r && height(x, z) > WATER_Y + 0.06));
