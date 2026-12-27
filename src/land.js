@@ -4,7 +4,7 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { U, params, LOW, loadTex, asset } from './shared.js';
 import * as G from './ground.js';
-import { SPOUT, createSpout, createPebbles } from './spout.js';
+import { SPOUT, BARE, createSpout, createPebbles } from './spout.js';
 
 export const tex = async (name, srgb, flip) => { const t = await loadTex(`tex/${name}.webp`, flip); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = LOW ? 4 : 12; if (srgb) t.colorSpace = THREE.SRGBColorSpace; return t; };
 export const pbr = async n => { const flip = n !== 'rock', [map, normalMap, m] = await Promise.all([tex(n, true, flip), tex(n + '_n', false, flip), tex(n + '_m', false, flip)]); // 돌 GLB의 좌표는 위아래가 반대다
@@ -67,6 +67,8 @@ export async function createLand(scene, low) {
       varying vec4 vK; varying vec3 vW; uniform sampler2D sM,lC,lN,lM,mC; uniform float uWet,uSnow,uTime; float gR,gPud,gL,gSand,gSub; vec2 gRip;
       float h2(vec2 p){ return fract(sin(dot(p,vec2(12.9898,78.233)))*43758.5453); }
       float vnL(vec2 p){ vec2 i=floor(p),f=fract(p); f=f*f*(3.-2.*f); return mix(mix(h2(i),h2(i+vec2(1,0)),f.x),mix(h2(i+vec2(0,1)),h2(i+1.),f.x),f.y); }
+      float bare(vec2 p){ return ${BARE}; }
+      vec4 gravel(vec2 p){ vec2 i=floor(p),f=fract(p),o=vec2(0.); float a=9.,b=9.,id=0.; for(int y=-1;y<2;y++)for(int x=-1;x<2;x++){ vec2 g=vec2(x,y),q=i+g; vec2 d=g+.12+.76*vec2(h2(q),h2(q+37.))-f; float l=dot(d,d); if(l<a){ b=a; a=l; o=d; id=h2(q+11.); } else if(l<b) b=l; } return vec4(-o,sqrt(b)-sqrt(a),id); }
       float sandWave(vec2 p){
         float b=vnL(p*.65)*2.1+vnL(p*1.85)*.55, ph=p.y*18.5+b*3.3+sin(p.x*2.4+b)*1.6;
         float w=sin(ph+.34*sin(ph))*.72+sin(p.y*37.-b*2.+cos(p.x*4.2)*1.3)*.28;
@@ -86,15 +88,19 @@ export async function createLand(scene, low) {
         float rw=sandWave(vW.xz), re=.018;
         gRip=vec2(rw-sandWave(vW.xz+vec2(re,0.)),rw-sandWave(vW.xz+vec2(0.,re)))/re*gSub;
         vec3 fine=texture2D(map,vW.xz*1.05).rgb*.55+texture2D(map,vW.zx*2.4+.3).rgb*.45;
-        float fLum=dot(fine,vec3(.333));
-        vec3 sandCol=vec3(.285,.215,.135)*(.84+.32*clamp(fLum*3.6,0.,1.28));
-        float mica=smoothstep(.85,.96,h2(floor(vW.xz*98.+gr*2.))), qtz=smoothstep(.78,.93,h2(floor(vW.xz*80.+13.)));
-        sandCol=sandCol*(1.-.42*mica)+vec3(.045,.042,.036)*qtz;
-        sandCol*=1.+.125*rw*gSub;
+        float fLum=dot(fine,vec3(.333)), sandy=bare(vW.xz+(gr-.5)*.25);
+        vec3 sandCol=vec3(.235,.18,.105)*(.84+.32*clamp(fLum*3.6,0.,1.28));
+        sandCol*=1.-.4*smoothstep(.85,.96,h2(floor(vW.xz*98.+gr*2.))); sandCol*=1.+.125*rw*gSub*sandy;
+        // 모래가 아닌 곳은 잔자갈: 가장 가까운 알갱이의 빛깔, 둥근 등, 어두운 틈
+        vec4 peb=gravel(vW.xz*vec2(11.,12.5)+gr*.35); float lum=.55+.75*fract(peb.w*7.31);
+        vec3 stoneCol=peb.w<.3?vec3(.21,.20,.175):peb.w<.55?vec3(.27,.165,.07):peb.w<.75?vec3(.135,.14,.065):peb.w<.86?vec3(.40,.35,.26):peb.w<.95?vec3(.10,.135,.155):vec3(.2,.065,.03);
+        stoneCol*=.62*lum*(.6+.8*gr)*mix(.12,1.,smoothstep(.02,.3,peb.z));
+        sandCol=mix(stoneCol,sandCol,sandy);
+        gRip=mix(peb.xy*smoothstep(.0,.2,peb.z)*26.,gRip,sandy);
         sandCol*=mix(1.,.80,max(uWet*.7,smoothstep(-.40,-.54,vW.y)))*mix(.74,1.02,vK.w);
         c=mix(c,sandCol,gSand); gR=mix(gR,.70,gSand);
         c=mix(c,vec3(.55,.6,.66),uSnow*.4*smoothstep(.45,.75,pm.b+.15*h2(floor(vW.xz*60.)))*(1.-shore)); diffuseColor.rgb*=c;`)
-      .replace('#include <roughnessmap_fragment>', 'float roughnessFactor=mix(clamp(gR*1.1,.45,1.),.16+.42*gR,max(uWet*.8,vK.y*smoothstep(0.,-.4,vW.y))); roughnessFactor=mix(roughnessFactor,.24,gSub); roughnessFactor=mix(roughnessFactor,.03,gPud);')
+      .replace('#include <roughnessmap_fragment>', 'float roughnessFactor=mix(clamp(gR*1.1,.45,1.),.16+.42*gR,max(uWet*.8,vK.y*smoothstep(0.,-.4,vW.y))); roughnessFactor=mix(roughnessFactor,.62,gSub); roughnessFactor=mix(roughnessFactor,.03,gPud);')
       .replace('#include <normal_fragment_maps>', `vec3 mapN=mix(texture2D(normalMap,vNormalMapUv).xyz,texture2D(lN,vW.zx*.21+.3).xyz,gL)*2.-1.; mapN.xy*=mix(1.6*(1.-gPud),.42,gSand); mapN.xy+=gRip*.028;
         #ifdef USE_TANGENT
         #endif
@@ -115,7 +121,7 @@ export async function createLand(scene, low) {
   for (let i = 0; i < W.count; i++) { const u = uv.getX(i) * 64 / 13, v = uv.getY(i) * 26 / 13; uv.setXY(i, u, v); W.setZ(i, brickOut(u, v)); }
   const wm = put(scene, shade(wall), stone(brick, { moss, low: 0.9, tint: 0xb9ad9c, hole: true }), 0, 12, G.WALL_Z - 0.6); wm.castShadow = false;
   createSpout(scene, { plaster, moss, low, wallZ: (x, y) => G.WALL_Z - 0.6 + brickOut((x + 32) / 13, (y + 1) / 13), stone });
-  createPebbles(scene, { plaster, low });
+  const boulders = createPebbles(scene, { plaster, low });
 
   // 가로등 기둥과 받침
   const L = G.LAMP, ly = G.height(L.x, L.z), iron = new THREE.MeshStandardMaterial({ color: 0x1b2321, metalness: 0.55, roughness: 0.42, normalMap: plaster.normalMap, normalScale: new THREE.Vector2(0.35, 0.35) });
@@ -135,5 +141,5 @@ export async function createLand(scene, low) {
   const button = new THREE.Group(); for (const q of [face, rim]) { const m = new THREE.Mesh(q, red); m.castShadow = m.receiveShadow = true; button.add(m); } button.position.set(G.BUTTON.x, G.height(G.BUTTON.x, G.BUTTON.z) + 0.2, G.BUTTON.z); button.rotation.set(-1.26, 0.2, 0.5); scene.add(button);
   const { createToy } = await import('./toy.js');
   const toy = await createToy(scene, moss);
-  return { pictures: [soil, litter, moss, rock, brick, plaster, bark].flatMap(Object.values), toy, toyPoke: toy, land, stones, well, wellY: wy, prof, mats: { bark, moss }, button };
+  return { pictures: [soil, litter, moss, rock, brick, plaster, bark].flatMap(Object.values), toy, toyPoke: toy, land, stones, boulders, well, wellY: wy, prof, mats: { bark, moss }, button };
 }

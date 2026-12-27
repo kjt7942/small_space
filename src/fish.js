@@ -13,7 +13,7 @@ const middle = z => lines.brook.reduce((a, b) => Math.abs(b[1] - z) < Math.abs(a
 export function swim(n = 27, seed = 5, perKind = 3) {
   const r = rng(seed), fish = Array.from({ length: n }, (_, i) => { const g = i % 5, z = START[g] + r() * 1.6 - 0.8; return { x: middle(z) + (r() - 0.5) * 0.7, z, y: -0.72, yaw: PI + r() - 0.5, v: 0.2, kick: r() * 2, beat: r() * 9, amp: 0.3, turn: 0, g, kind: (i / perKind | 0) % 9, size: 0.92 + 0.16 * r(), lane: r(), way: r() * 9, rise: 0, fear: 0, i }; }); for (const f of fish) { f.size *= KINDS[f.kind].size; f.tall = { bitterling: 0.19, dame: 0.16 }[KINDS[f.kind].shape] ?? 0.13; }
   const packs = START.map((z, i) => ({ z, to: z, wait: r() * 3, down: i % 2 > 0 })); let game = null, nextGame = 2, nextRise = 3;
-  const api = { fish, scare(x, z, reach = 2) { for (const f of fish) { const d = hypot(f.x - x, f.z - z); if (d < reach) { f.fear = 1.1 - 0.4 * d / reach; f.yaw += wrap(atan2(f.x - x, f.z - z) - f.yaw) * 0.55; f.v = 2.6 - d * 0.5; } } },
+  const api = { fish, lure: null, scare(x, z, reach = 2) { for (const f of fish) { const d = hypot(f.x - x, f.z - z); if (d < reach) { f.fear = 1.1 - 0.4 * d / reach; f.yaw += wrap(atan2(f.x - x, f.z - z) - f.yaw) * 0.55; f.v = 2.6 - d * 0.5; } } },
     step(dt, t, rise) {
       for (const p of packs) { // 상류와 하류를 번갈아 오가니 갈 때마다 다리 밑을 지난다. 가끔 다리 곁에서 잠깐 논다
         if (Math.abs(p.to - p.z) < 0.1 && (p.wait -= dt) < 0) { const play = r() < 0.25 && Math.abs(p.z - BRIDGE.z) > 3; p.wait = 1.5 + r() * 3.5; if (play) p.to = BRIDGE.z + 0.8 + r() * 1.4; else { p.down = !p.down; p.to = p.down ? 5.5 + r() * 4.5 : -3 - r() * 7.5; } }
@@ -26,6 +26,8 @@ export function swim(n = 27, seed = 5, perKind = 3) {
         const cz = packs[f.g].z + (f.lane - 0.5) * 1.8, cx = packs[f.g].x, chase = game?.a === f, run = game?.b === f; let ax = 0.16 * sin(t * 0.7 + f.way), az = -0.24 + 0.1 * sin(t * 0.53 + f.way * 2); // 물 흐르는 쪽(+z)을 거슬러 선다
         const hx = cx - f.x, hz = cz - f.z, hd = hypot(hx, hz); if (hd > 0.6) { ax += hx * 0.6; az += hz * 0.6; }
         for (const o of fish) if (o !== f) { const dx = f.x - o.x, dz = f.z - o.z; if (LOW && dx * dx + dz * dz >= 1) continue; const d = hypot(dx, dz) || 0.01; if (d < 0.26) { ax += dx / d * (0.26 - d) * 5; az += dz / d * (0.26 - d) * 5; } else if (d < 1) { ax += sin(o.yaw) * 0.03; az += cos(o.yaw) * 0.03; } }
+        const lx = api.lure ? api.lure.x + 0.42 * sin(f.way * 5) - f.x : 9, lz = api.lure ? api.lure.z + 0.42 * cos(f.way * 5) - f.z : 9, keen = f.fear <= 0 && f.lane > 0.35 && lx * lx + lz * lz < 6; // 물낯의 새 손님에게 몇 마리가 모여든다
+        if (keen) { ax += lx * 2.4; az += lz * 2.4; if (f.rise <= 0 && lx * lx + lz * lz < 0.06 && r() < dt * 0.2) f.rise = 1.1; }
         if (chase) { ax += (game.b.x - f.x) * 3; az += (game.b.z - f.z) * 3; } if (run) { ax += cos(t * 2.2) * 0.9; az += sin(t * 2.2) * 0.9; }
         const ahead = 0.3 + f.v * 0.3, wall = smooth(deep - 0.12, deep + 0.05, height(f.x + sin(f.yaw) * ahead, f.z + cos(f.yaw) * ahead)); if (wall) { ax += (middle(f.z) - f.x) * 3 * wall; az += (cz - f.z) * 0.8 * wall; }
         f.fear = max(0, f.fear - dt); const hot = f.fear > 0 || chase || run, turn = wrap(atan2(ax, az) - f.yaw), rate = f.fear > 0 ? (wall ? 9 : 1.5) : hot ? 6 : 2.6, dy = max(-rate, min(rate, turn * 4)) * dt;
@@ -33,7 +35,7 @@ export function swim(n = 27, seed = 5, perKind = 3) {
         if ((f.kick -= dt) < 0) { f.kick = hot ? 0.25 : 0.7 + r() * 1.7; f.v = max(f.v, (hot ? 1.25 : hd > 1 ? 1 : 0.32) * (0.8 + 0.4 * r())); f.amp = 1; } // 톡 차고
         f.v += (0.07 - f.v) * (1 - exp(-dt * (f.fear > 0 ? 0.9 : 1.5))); f.amp += ((f.fear > 0 ? 1.2 : 0.26) - f.amp) * (1 - exp(-dt * 3)); f.beat += dt * (6 + 17 * min(1.3, f.v + f.amp * 0.35)); // 미끄러진다
         const x = f.x + sin(f.yaw) * f.v * dt, z = f.z + cos(f.yaw) * f.v * dt, bottom = height(x, z); if (bottom < deep) { f.x = x; f.z = z; } else { f.v *= 0.5; f.yaw += wrap(atan2(middle(f.z) - f.x, cz - f.z) - f.yaw) * min(1, dt * 8); }
-        const bed = (bottom < deep ? bottom : height(f.x, f.z)) + f.tall * f.size + 0.01, roof = WATER_Y - f.tall * f.size; let y = bed + (roof - bed) * (0.45 + 0.5 * f.lane); if (f.rise > 0) { f.rise -= dt; y = roof + 0.02; if (f.rise < 0.5) { f.rise = 0; rise?.(f.x, f.z); } } f.climb = y - f.y; f.y += f.climb * min(1, dt * 2.6); f.y = max(bed, f.y);
+        const bed = (bottom < deep ? bottom : height(f.x, f.z)) + f.tall * f.size + 0.01, roof = WATER_Y - f.tall * f.size; let y = bed + (roof - bed) * (keen ? 0.86 : 0.45 + 0.5 * f.lane); if (f.rise > 0) { f.rise -= dt; y = roof + 0.02; if (f.rise < 0.5) { f.rise = 0; rise?.(f.x, f.z); } } f.climb = y - f.y; f.y += f.climb * min(1, dt * 2.6); f.y = max(bed, f.y);
       }
     } };
   return api;

@@ -12,6 +12,7 @@ import { ripple } from './water.js';
 import { height, smooth, PATH, TRAIL, BRIDGE, rng, walkable } from './ground.js';
 import { surface } from './surface.js';
 import { dragonFlight, ladyFlight, landingSites, pillWalk, snailWalk, visitorFlight } from './life.js';
+import { meetings } from './meet.js';
 import { U, LOW } from './shared.js';
 import { create as createAnt } from './ant.js';
 
@@ -26,9 +27,8 @@ function oval(x,y,z,a,b,c) {
   return new T.SphereGeometry(1,16,10).scale(a,b,c).translate(x,y,z);
 }
 const slope=new V(), tilt=new T.Quaternion(), turn=new T.Quaternion();
-function pose(root,x,y,z,yaw,at=surface,level=0) {
+function pose(root,x,y,z,yaw,at=surface,level=0,e=.065) {
   root.position.set(x,y,z);
-  const e=.065;
   slope.set(at(x-e,z)-at(x+e,z),2*e,at(x,z-e)-at(x,z+e)).normalize().lerp(up,level).normalize();
   root.quaternion.copy(tilt.setFromUnitVectors(up,slope)).multiply(turn.setFromAxisAngle(up,yaw));
 }
@@ -87,9 +87,9 @@ function pill(root) {
     pose(root,walk.x,surface(walk.x,walk.z),walk.z,walk.yaw);
   }
   update(0);
-  return {poke(){walk.hide(20+20*randHold(),1)},update};
+  return {me:walk,poke(){walk.hide(20+20*randHold(),1)},update};
 }
-function lady(root,scene,flowers,perches) {
+function lady(root,scene,flowers,perches,rides) {
   const sites=[[1.82,2.1],[-1.65,4.3],[2.3,5.8]].map(([x,z],i)=>{
     const leaf=new T.PlaneGeometry(.78,1.42,16,30).rotateX(-PI/2), p=leaf.attributes.position;
     for(let j=0;j<p.count;j++) {
@@ -117,10 +117,10 @@ function lady(root,scene,flowers,perches) {
     return {x,z,height:at,roam:.18};
   });
   const blooms=flowers.map(flower=>({x:flower.x,y:flower.y,z:flower.z,flower}));
-  const me=ladyFlight(sites[0],[...sites,...blooms,...perches]);
+  const me=ladyFlight(sites[0],[...sites,...blooms,...perches,rides.snail]);
   root.position.set(me.x,me.y,me.z);
   const {covers,wings}=ladybird(root); root.scale.setScalar(1.3);
-  return {poke:me.poke,update(dt,time,season){
+  return {me,poke:me.poke,update(dt,time,season){
     const site=me.step(dt,season==='winter'||U.uSunColor.value.r<=.85), open=me.wings;
     pose(root,me.x,me.y,me.z,me.yaw+PI,site.height??(()=>site.y),smooth(.08,.8,open));
     covers.forEach((m,i)=>{
@@ -130,26 +130,38 @@ function lady(root,scene,flowers,perches) {
   }};
 }
 
-function snail(root) {
+function snail(root,seat) {
   const model=gardenSnail(), walk=snailWalk();
   root.add(model.g); model.g.scale.setScalar(1.38);
   let hit=99, shy=1, slide=0;
-  pose(root,walk.x,surface(walk.x,walk.z),walk.z,walk.yaw-PI/2);
-  return {poke(){hit=0;walk.hide(4.5)},update(dt,t){
+  // 껍데기 꼭대기에 다른 생물이 앉는다
+  root.updateMatrixWorld(true); const top=new V(-.3,0,0); top.y=new T.Raycaster(new V(-.3,9,0),new V(0,-1,0)).intersectObject(model.g,true)[0]?.point.y??1.9;
+  walk.face={x:0,z:0}; walk.body=[-1,0,1].map(()=>({x:0,z:0,r:.6}));
+  walk.flinch=()=>{hit=0;walk.hide(3)}; seat.ride=()=>hit>1;
+  function place() {
+    pose(root,walk.x,surface(walk.x,walk.z),walk.z,walk.yaw-PI/2,surface,.45,.8); // 몸길이만큼 떨어진 두 곳의 높이로 눕는다
+    const s=sin(walk.yaw),c=cos(walk.yaw); walk.body.forEach((o,i)=>{o.x=walk.x+s*(i-1)*1.05;o.z=walk.z+c*(i-1)*1.05;});
+    walk.face.x=walk.x+s*1.7; walk.face.z=walk.z+c*1.7;
+    const p=slope.copy(top).applyQuaternion(root.quaternion).add(root.position); seat.x=p.x; seat.y=p.y; seat.z=p.z;
+  }
+  place();
+  return {me:walk,poke(){hit=0;walk.hide(4.5)},update(dt,t){
     hit+=dt;
     const dry=U.uWet.value<.42 && Math.sin(t*.09)>.35, hiding=dry||hit<.8; // 마른 날에는 기어 다니다 틈틈이 껍데기 속에서 쉰다
     shy=T.MathUtils.damp(shy,hiding?1:0,hiding?8:1.05,dt);
     walk.step(dt,dry,shy>.1);
     if(walk.moving) slide+=dt;
-    pose(root,walk.x,surface(walk.x,walk.z),walk.z,walk.yaw-PI/2);
+    place();
     model.tick(slide,0,null,true,hit,shy,t);
   }};
 }
-async function frogOn(root,ctx,loading) {
-  const model=await loading, me=hopper(); root.add(model.g);
+async function frogOn(root,ctx,loading,seat) {
+  const model=await loading, me=hopper(), crown=new V(); root.add(model.g); me.r=.75;
+  seat.ride=()=>me.mode==='sit'&&me.t>1.5&&me.wait-me.t>1; // 뛰려고 하면 머리에 앉은 나비가 먼저 떠난다
   return {me,poke(){model.blink(); me.go(true);},update(dt,t){
     me.avoid=ctx.ant?.pos; me.step(Math.min(dt,.05));
-    root.position.set(me.x,me.y-.02,me.z); model.draw(me,dt,t,U.uWet.value>.6); U.uFrog.value.set(me.x,me.y,me.z,1);
+    root.position.set(me.x,me.y-.02,me.z); model.draw(me,dt,t,U.uWet.value>.6);
+    crown.set(0,.17,.03).applyMatrix4(model.g.children[1].matrix).multiplyScalar(model.g.scale.x).applyAxisAngle(up,me.yaw).add(root.position); seat.x=crown.x; seat.y=crown.y; seat.z=crown.z; U.uFrog.value.set(me.x,me.y,me.z,1);
     if(me.landed)ctx.audio?.rustle(root.position,.2+.08*me.landed); // 이끼에 내려앉는 소리
   }};
 }
@@ -164,7 +176,7 @@ function daisies(scene) {
   return flowers;
 }
 
-function* visitors(scene,list,flowers,perches) {
+function* visitors(scene,list,flowers,perches,rides,world) {
   const air=new T.Group(); air.visible=false; scene.add(air);
   const pond=new T.Group(); air.add(pond);
   const render=dragonflies(pond,[{x:0,y:0,z:0,s:0,sit:false}],false);
@@ -177,7 +189,7 @@ function* visitors(scene,list,flowers,perches) {
   const pool=[[-6,2.05,-3],[-5.8,1.65,-6.9],[-7.5,1.9,-1.8],[-6.7,2.45,-4.7],[-5.9,2.9,-8.3]].map(([x,y,z])=>({x,y,z,hover:true}));
   const dart=dragonFlight(pool[0],[...pool,rush,log]);
   function cutout(mat) { mat.transparent=false; mat.depthWrite=true; mat.alphaTest=.09; mat.color?.multiplyScalar(.55); }
-  cutout(pond.children[1].material);
+  cutout(pond.children[1].material); world.dragonfly=dart;
   list.push({name:'잠자리',pos:pond.position,get r(){return air.visible ? .92 : 0},poke:dart.poke});
   if(LOW) yield;
   const animals=[];
@@ -200,9 +212,10 @@ function* visitors(scene,list,flowers,perches) {
       return name ? {x,y,z,flower} :
         {x:x+.52*cos(j*1.8),y:y+.11,z:z+.52*sin(j*1.8),hover:true,face:{x,z},flower};
     });
-    const sites=name?[...blooms,...perches.slice(i*3,i*3+5),...perches.slice(-6)]:blooms;
+    const sites=name?[...blooms,...perches.slice(i*3,i*3+5),...perches.slice(-6),rides.snail,rides.frog]:blooms;
     const home=blooms[i].flower.claimed?sites.find(p=>!p.flower?.claimed):blooms[i];
     const me=visitorFlight(i,home??{...blooms[i],flower:null,y:blooms[i].y+.65},sites);
+    if(name) world.butterflies.push(me); else world.bee=me;
     let wing=name?0:1;
     root.position.set(me.x,me.y,me.z);
     list.push({name:name??'꿀벌',pos:root.position,get r(){return air.visible ? .66 : 0},poke:me.poke});
@@ -227,19 +240,29 @@ function* visitors(scene,list,flowers,perches) {
 export async function create(ctx) {
   const list=[], updates=[], frogLoading=treeFrog(); let frog; // 청개구리는 받아 오는 동안 나머지를 먼저 짓는다
   const flowers=daisies(ctx.scene), perches=landingSites(173);
-  for(const [name,r,make] of [['공벌레',.35,pill],['칠성무당벌레',.38,root=>lady(root,ctx.scene,flowers,perches)],['달팽이',1.45,snail],["청개구리",.85,async root=>frog=await frogOn(root,ctx,frogLoading)]]) {
+  const seat=()=>({x:0,y:0,z:0,flower:{},ride:()=>false}), rides={snail:seat(),frog:seat()}, world={ants:[],butterflies:[]};
+  for(const [name,r,make] of [['공벌레',.35,pill],['칠성무당벌레',.38,root=>lady(root,ctx.scene,flowers,perches,rides)],['달팽이',1.45,root=>snail(root,rides.snail)],["청개구리",.85,async root=>frog=await frogOn(root,ctx,frogLoading,rides.frog)]]) {
     const group=new T.Group(); ctx.scene.add(group);
-    const {poke,update}=await make(group,ctx.scene);
+    const {me,poke,update}=await make(group,ctx.scene); world[{공벌레:'pill',칠성무당벌레:'lady',달팽이:'snail',청개구리:'frog'}[name]]=me;
     list.push({name,get pos(){return group.position},get r(){return group.visible?r:0},poke});
     updates.push(update);
   }
-  const friends=[];
+  const friends=[]; let glancing=0, looked;
+  // 내 개미는 멈춰 있을 때만 고개로 인사한다. 이미 무언가를 보고 있으면 그대로 둔다
+  function glance(p,seconds) { const me=ctx.ant; if(me && !me.gaze) { me.lookAt(looked=p); glancing=seconds; } }
+  if(ctx.ant) world.ants.push({ant:ctx.ant,pos:ctx.ant.pos,get speed(){return ctx.ant.speed},get afloat(){return ctx.ant.afloat},look:glance,startle:p=>glance(p,1.5)});
+  updates.push(dt=>{ if(glancing>0 && ((glancing-=dt)<=0 || ctx.ant.gaze!==looked)) { if(ctx.ant.gaze===looked) ctx.ant.lookAt(null); glancing=0; } });
   for(const [i,[x,z]] of [PATH[1],TRAIL[1],PATH[5]].entries()) {
     const ant=await createAnt({scene:ctx.scene,nest:[x,z]}), rand=rng(452+i*93);
     friends.push(ant);
-    let pause=1+i*.74,cooldown=0,timeout=0,stuck=0,at=ant.pos.clone();
+    let pause=1+i*.74,cooldown=0,leader=null,follow=0,timeout=0,stuck=0,at=ant.pos.clone();
     function rest(t) { ant.stop(); ant.lookAt(null); pause=t; }
     function next() {
+      if(leader && follow>0) { // 인사한 동료의 뒤를 줄지어 따라간다
+        const p=leader.pos,x=p.x-1.25*sin(leader.yaw),z=p.z-1.25*cos(leader.yaw);
+        if(walkable(x,z,.43)) { timeout=1.1; stuck=0; at.copy(ant.pos); if(Math.hypot(x-ant.pos.x,z-ant.pos.z)>.35) ant.walkTo(x,z,()=>rest(.15)); else rest(.4); return; }
+      }
+      leader=null;
       for(let k=0;k<15;k++) {
         const a=rand()*2*PI,d=1.5+rand()*5;
         const x=ant.pos.x+sin(a)*d,z=ant.pos.z+cos(a)*d;
@@ -250,12 +273,16 @@ export async function create(ctx) {
       }
       rest(.9+rand());
     }
-    function greet(other) {
-      rest(1.05+rand()*.6); cooldown=5+rand()*4; ant.lookAt(other);
+    function greet(other,seconds=1.5+rand()) {
+      rest(seconds); cooldown=9+rand()*6; ant.lookAt(other);
     }
+    const self={ant,pos:ant.pos,get speed(){return ant.speed},get afloat(){return ant.afloat},look:(p,s)=>greet(p,s),startle:p=>greet(p,1.2+rand()),
+      meet(other){ if(follow>0) return; seen.push('개미-개미'); cooldown=12+rand()*6; timeout=2.5; stuck=0; at.copy(ant.pos); // 더듬이가 닿을 만큼 다가간다
+        const p=other.pos,k=.92/Math.max(.92,Math.hypot(ant.pos.x-p.x,ant.pos.z-p.z)); ant.walkTo(p.x+(ant.pos.x-p.x)*k,p.z+(ant.pos.z-p.z)*k,()=>greet(p,1.8+rand())); if(rand()<.5){leader=other;follow=9+rand()*5;} }};
+    world.ants.push(self);
     list.push({name:'동료 개미',pos:ant.pos,r:.51,poke:()=>greet(ctx.ant?.pos)});
     updates.push((dt,t)=>{
-      cooldown-=dt;
+      cooldown-=dt; follow-=dt;
       if(pause>0) {
         pause-=dt;
         if(pause<=0){ant.lookAt(null); next();}
@@ -263,12 +290,12 @@ export async function create(ctx) {
         if(cooldown<=0) {
           const other=friends.find(o=>o!==ant && o.pos.distanceToSquared(ant.pos)<1.34**2) ??
             (ctx.ant?.pos.distanceToSquared(ant.pos)<1.34**2?ctx.ant:null);
-          if(other) greet(other.pos);
+          if(other) { self.meet(other); if(other!==ctx.ant) world.ants.find(a=>a.ant===other)?.look(ant.pos,3.4); else if(!other.speed) glance(ant.pos,3); }
         }
         if(pause<=0) {
           if(at.distanceToSquared(ant.pos)>.04){at.copy(ant.pos); stuck=0;}
           stuck+=dt;
-          if((timeout-=dt)<=0||stuck>3.2) rest(.55+rand());
+          if((timeout-=dt)<=0||stuck>3.2) rest(follow>0?.05:.55+rand());
         }
       }
       ant.update(dt,t+i*4.17);
@@ -276,16 +303,23 @@ export async function create(ctx) {
   }
   const fish=brookFish(ctx.scene,ripple,ctx.camera);
   updates.push((dt,t)=>fish.update(dt,t));
+  world.fish=fish.school;
+  const {pill:roly,snail:slow,frog:hop}=world, bodies=[Object.assign(roly,{r:.4}),hop,...slow.body];
+  const crowd=world.ants.map(({pos})=>({get x(){return pos.x},get z(){return pos.z},r:.46}));
+  world.ants.forEach(({ant},i)=>{ant.around=[...bodies,...crowd.filter((_,j)=>j!==i)];});
+  roly.around=[hop,...slow.body.map(o=>({get x(){return o.x},get z(){return o.z},r:1})) ]; slow.around=[hop,roly].map(o=>({get x(){return o.x},get z(){return o.z},r:1.7}));
+  const seen=[], meet=meetings(world,{ripple,on:k=>{seen.push(k); if(seen.length>99) seen.shift();}});
   let visitorsTick, making;
-  const api={fish:fish.school,frog:frog.me,get list(){return list.filter(o=>o.r>0)},season:ctx.season,update(dt,t){
+  const api={fish:fish.school,seen,world,frog:frog.me,get list(){return list.filter(o=>o.r>0)},season:ctx.season,update(dt,t){
     dt=Math.max(0,dt);
     for(const fn of updates)fn(dt,t,api.season);
     if(!visitorsTick && api.season!=='winter' && (!LOW || !document.getElementById('wait'))) {
-      making??=visitors(ctx.scene,list,flowers,perches);
+      making??=visitors(ctx.scene,list,flowers,perches,rides,world);
       const result=making.next();
       if(result.done) { visitorsTick=result.value; making=null; }
     }
     visitorsTick?.(dt,t,api.season);
+    if(dt) meet(dt);
   }};
   return api;
 }

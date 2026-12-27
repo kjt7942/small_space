@@ -5,6 +5,10 @@ import * as G from './ground.js';
 
 export const SPOUT = { x: -8.88, y: 0.54, r: 0.59, wall: 0.145, zLip: -14.56, zHit: -14.20 };
 
+/** 자갈 사이로 고운 모래가 드러나는 곳 0..1 (land.js의 셰이더와 같은 식) */
+export const BARE = 'smoothstep(.55,1.,sin(p.y*.83+1.3*sin(p.x*.9+.7))*.6+sin(p.y*2.1+p.x*1.7)*.4)';
+const bare = (x, z) => G.smooth(0.55, 1, Math.sin(z * 0.83 + 1.3 * Math.sin(x * 0.9 + 0.7)) * 0.6 + Math.sin(z * 2.1 + x * 1.7) * 0.4);
+
 const NOISE = `float h1(vec2 p){ p=fract(p*vec2(123.34,456.21)); p+=dot(p,p+45.32); return fract(p.x*p.y); }
   float vn(vec2 p){ vec2 i=floor(p),f=fract(p); f=f*f*(3.-2.*f); return mix(mix(h1(i),h1(i+vec2(1,0)),f.x),mix(h1(i+vec2(0,1)),h1(i+1.),f.x),f.y); }`;
 const ENV = `uniform sampler2D tEnv,tBack; uniform float envK; uniform vec2 res; uniform vec3 uSunDir,uSunColor;
@@ -127,13 +131,12 @@ export function createSpout(scene, { plaster, moss, low, wallZ, stone }) {
 /** 개울 바닥과 물가의 매끈한 둥근 자갈 (0번 층 인스턴스: 가운데는 모래를 비우고 가장자리·물굽이에 모은다) */
 export function createPebbles(scene, { plaster, low }) {
   // 공유 정점 SphereGeometry로 각진 면 없이 매끈하게 닳은 강자갈 세 종류를 빚는다
-  const nw = low ? 12 : 24, nh = low ? 8 : 16;
-  const forms = [0, 1, 2].map(k => {
+  const shape = (k, nw, nh) => {
     const g = new THREE.SphereGeometry(1, nw, nh), p = g.attributes.position, s1 = 5.1 + k * 7.7;
     for (let i = 0; i < p.count; i++) {
       const x0 = p.getX(i), y0 = p.getY(i), z0 = p.getZ(i);
       // 이음매(x0,z0)에서도 값이 똑같도록 3차원 좌표로만 일그러뜨린다
-      const n = 0.88 + 0.22 * G.fbm(x0 * 1.3 + s1, z0 * 1.3 + y0 * 1.1, 3) + 0.04 * G.noise(x0 * 3.5 + s1, z0 * 3.5);
+      const n = 0.70 + 0.55 * G.fbm(x0 * 1.1 + s1, z0 * 1.1 + y0 * 0.9, 3) + 0.04 * G.noise(x0 * 3.5 + s1, z0 * 3.5);
       const x = x0 * n * (1.07 + 0.09 * (k === 1 ? 1 : -0.35));
       const y = y0 * (0.50 + 0.09 * (k % 2)) * (0.92 + 0.16 * G.noise(x0 * 1.8 + k, z0 * 1.8)) - (y0 < 0 ? 0.04 : 0);
       const z = z0 * n * (0.94 + 0.12 * (k === 2 ? 1 : 0));
@@ -147,68 +150,32 @@ export function createPebbles(scene, { plaster, low }) {
       N.setXYZ(a, v.x, v.y, v.z); N.setXYZ(b, v.x, v.y, v.z);
     }
     return g;
-  });
+  };
 
-  // 흰색, 연회색, 연갈색, 드물게 청회색 (한낮 햇살에도 하얗게 날아가지 않는 자연석 명도)
-  const PAL = [
-    [0.27, new THREE.Color(0xc2bab0), new THREE.Color(0xd5cec2)], // 흰색·우윳빛 석영
-    [0.62, new THREE.Color(0x918f89), new THREE.Color(0xadaaa2)], // 연회색 화강암
-    [0.89, new THREE.Color(0x9f8466), new THREE.Color(0xb89c7c)], // 연갈색 강돌
-    [1.00, new THREE.Color(0x6b7c86), new THREE.Color(0x83949e)], // 청회색 점판암(드물게)
-  ];
-
-  const L = G.lines.brook, rand = G.rng(2029), lists = [[], [], []];
+  // 맑은 여울 사진에서 고른 강돌 빛깔: 회색, 황갈색, 올리브, 우윳빛, 청회색, 적갈색, 짙은 회녹색
+  const PAL = [[0.26, 0x6f6a60, 0x938d80], [0.50, 0x7a5a30, 0xa67f48], [0.70, 0x55532f, 0x7a744a], [0.78, 0xa89a80, 0xc4b699], [0.85, 0x5a625f, 0x747b76], [0.93, 0x6e3a22, 0x8f5230], [1, 0x35372c, 0x4f4f40]].map(([k, a, b]) => [k, new THREE.Color(a), new THREE.Color(b)]);
+  // 큰 돌부터 놓고 틈을 작은 돌로 메운다: [반지름, 폭, 던지는 횟수, 물가 쪽 치우침, 면 수]
+  const SIZES = [[0.27, 0.17, 900, 1, 40, 24], [0.13, 0.10, low ? 1800 : 5000, 0.35, 26, 16], [0.066, 0.05, low ? 2600 : 26000, 0, 14, 9]];
+  const L = G.lines.brook, rand = G.rng(2029), CELL = 0.5, cells = new Map(), key = (x, z) => Math.floor(x / CELL) * 4096 + Math.floor(z / CELL);
   const M = new THREE.Matrix4(), Q = new THREE.Quaternion(), Tq = new THREE.Quaternion(), E = new THREE.Euler(), V = new THREE.Vector3(), S = new THREE.Vector3(), up = new THREE.Vector3(0, 1, 0), nrm = new THREE.Vector3();
-  const placed = [];
-  const total = low ? 1700 : 3800, cap = low ? 340 : 780;
-
-  const bends = L.map((p, i) => {
-    const a = L[Math.max(0, i - 4)], b = L[Math.min(L.length - 1, i + 4)];
-    const mx = (a[0] + b[0]) * 0.5 - p[0], mz = (a[1] + b[1]) * 0.5 - p[1];
-    return [Math.min(1, Math.hypot(mx, mz) * 2.1), mx, mz];
+  const taken = (x, z, q) => { for (let a = -1; a < 2; a++) for (let b = -1; b < 2; b++) for (const o of cells.get(key(x + a * CELL, z + b * CELL)) ?? []) if ((o[0] - x) ** 2 + (o[1] - z) ** 2 < ((o[2] + q) * 0.84) ** 2) return true; return false; };
+  const lists = SIZES.map(([base, span, tries, shore], size) => {
+    const out = [[], [], []];
+    for (let t = 0; t < tries; t++) {
+      const idx = 2 + Math.floor(rand() * (L.length - 4)), [cx, cz] = L[idx]; if (cz < -14.95 || cz > 16) continue;
+      const x = cx + (rand() - 0.5) * 3.6, z = cz + (rand() - 0.5) * 0.6, y = G.height(x, z), q = base + span * rand() ** 1.6;
+      if (y > (size ? -0.36 : -0.44) || Math.hypot(x - SPOUT.x, z - SPOUT.zHit) < 0.3 + q) continue;
+      if (rand() < shore * G.smooth(-0.62, -0.78, y)) continue; // 큰 돌은 물가에, 물고기가 다니는 가운데는 낮고 고르게
+      if (bare(x, z) > 0.5 && rand() < 0.93) continue; // 군데군데 고운 모래가 드러난다
+      nrm.set(...G.normal(x, z)); if (nrm.y < 0.72 || G.clearance(x, z) < q + 0.02 || (G.onBridge(x, z) && y > -0.46) || G.SLABS.some(o => Math.hypot(x - o.x, z - o.z) < o.r + q)) continue;
+      if (taken(x, z, q)) continue; const k = key(x, z); cells.get(k)?.push([x, z, q]) ?? cells.set(k, [[x, z, q]]);
+      const sy = q * (0.72 + 0.3 * rand()), top = size ? 1 : 1.15, deep = y < -0.7 ? Math.max(0, sy * 0.5 - 0.085) : 0;
+      nrm.lerp(up, 0.45).normalize(); Q.setFromUnitVectors(up, nrm).multiply(Tq.setFromEuler(E.set((rand() - 0.5) * 0.3, rand() * 6.283, (rand() - 0.5) * 0.3)));
+      M.compose(V.set(x, y + sy * 0.1 - deep, z), Q, S.set(q * (0.86 + 0.34 * rand()), sy * top, q * (0.84 + 0.36 * rand())));
+      const pick = rand(), pal = PAL.find(p => pick <= p[0]); out[t % 3].push([M.clone(), new THREE.Color().lerpColors(pal[1], pal[2], rand()).multiplyScalar(0.82 + 0.3 * rand())]);
+    }
+    return out;
   });
-
-  for (let t = 0; t < total && placed.length < cap; t++) {
-    const idx = 2 + Math.floor(rand() * (L.length - 4)), [cx, cz] = L[idx];
-    if (cz < -14.95 || cz > 16.0) continue;
-    const prev = L[idx - 1], next = L[idx + 1], tl = Math.hypot(next[0] - prev[0], next[1] - prev[1]) || 1;
-    const tx = (next[0] - prev[0]) / tl, tz = (next[1] - prev[1]) / tl, nx = -tz, nz = tx;
-    const [bend, bx] = bends[idx];
-
-    // 가운데는 고운 모래가 많이 보이게 비우고, 가장자리와 물굽이 안팎에 자갈이 모인다
-    const side = rand() < (0.5 + 0.25 * Math.sign(bx * nx || 1) * bend) ? 1 : -1;
-    const edgeMode = rand() > 0.12 - 0.05 * bend;
-    const lat = edgeMode ? side * (0.42 + 0.88 * Math.pow(rand(), 0.75)) : (rand() - 0.5) * 0.90;
-    const x = cx + nx * lat + (rand() - 0.5) * 0.32, z = cz + nz * lat + (rand() - 0.5) * 0.46;
-    const dSpout = Math.hypot(x - SPOUT.x, z - SPOUT.zHit);
-    if (dSpout < 0.46) continue;
-
-    const y = G.height(x, z), bm = G.brookMask(x, z);
-    nrm.set(...G.normal(x, z));
-    // 가파른 둑 경사면(nrm.y < 0.81)에는 자갈이 붙어 있지 않게 걸러 낸다
-    if (bm < 0.22 || y > -0.35 || nrm.y < 0.81) continue;
-    if (G.clearance(x, z) < 0.14 || (G.onBridge(x, z) && y > -0.46)) continue;
-    if (G.SLABS.some(o => Math.hypot(x - o.x, z - o.z) < o.r + 0.16)) continue;
-
-    const scourRing = Math.exp(-((dSpout - 0.82) ** 2) / 0.20);
-    const density = (edgeMode ? 0.46 + 0.54 * bend : 0.13 + 0.20 * bend) + scourRing * 0.65;
-    if (rand() > density) continue;
-
-    const big = edgeMode && y > -0.85 ? (rand() < 0.20 + 0.20 * bend ? 0.115 + 0.085 * rand() : 0.052 + 0.068 * rand()) : 0.035 + 0.042 * rand();
-    if (placed.some(q => (q[0] - x) ** 2 + (q[1] - z) ** 2 < (q[2] + big) ** 2 * 0.54)) continue;
-    placed.push([x, z, big]);
-
-    const sx = big * (0.86 + 0.34 * rand()), sz = big * (0.84 + 0.36 * rand()), sy = big * (0.64 + 0.30 * rand());
-    // 바닥 경사를 절반쯤만 따라 완만하게 눕히고 바닥에 반쯤 묻는다
-    nrm.lerp(up, 0.45).normalize();
-    Q.setFromUnitVectors(up, nrm).multiply(Tq.setFromEuler(E.set((rand() - 0.5) * 0.18 - 0.06, rand() * 6.283, (rand() - 0.5) * 0.18)));
-    V.set(x, y + sy * (-0.03 + 0.11 * rand()), z);
-    M.compose(V, Q, S.set(sx, sy, sz));
-
-    const pick = rand(), pal = PAL.find(p => pick <= p[0]) ?? PAL[1];
-    const col = new THREE.Color().lerpColors(pal[1], pal[2], rand()).multiplyScalar(0.88 + 0.20 * rand());
-    lists[t % 3].push([M.clone(), col]);
-  }
 
   const mat = new THREE.MeshStandardMaterial({ map: plaster.map, roughness: 0.78, normalMap: plaster.normalMap, normalScale: new THREE.Vector2(0.45, 0.45) });
   mat.customProgramCacheKey = () => 'brook-pebbles';
@@ -229,27 +196,28 @@ export function createPebbles(scene, { plaster, low }) {
       float pvn(vec2 p){ vec2 i=floor(p),f=fract(p); f=f*f*(3.-2.*f); return mix(mix(ph2(i),ph2(i+vec2(1,0)),f.x),mix(ph2(i+vec2(0,1)),ph2(i+1.),f.x),f.y); }`)
       .replace('#include <map_fragment>', `vec3 texC=texture2D(map,vMapUv).rgb;
         diffuseColor.rgb*=mix(.82,1.16,clamp(dot(texC,vec3(.333))*2.4,0.,1.2));
-        float spk=pvn(vPW.xz*38.+vPW.y*21.)*.6+pvn(vPW.xz*115.-vPW.y*45.)*.4;
-        float darkDot=smoothstep(.82,.95,ph2(floor(vPW.xz*85.+vPW.y*40.)));
+        vec2 sq=vPW.xz+vPW.yx*.6; float spk=pvn(sq*38.)*.45+pvn(sq*115.)*.3+pvn(sq*260.)*.25;
+        float blotch=pvn(sq*4.3)*.55+pvn(sq*11.)*.45, film=smoothstep(.42,.72,pvn(sq*6.+9.)*.6+spk*.4)*smoothstep(-.1,.4,vPN.y); // 얼룩과 얇게 낀 물이끼
         float vein=smoothstep(.80,.94,1.-abs(pvn(vPW.xz*10.+vPW.y*8.)-.5)*4.);
-        diffuseColor.rgb*=mix(.86,1.10,spk)*(1.-.26*darkDot);
+        diffuseColor.rgb*=mix(.5,1.42,spk)*mix(.55,1.35,blotch); diffuseColor.rgb=mix(diffuseColor.rgb,diffuseColor.rgb*vec3(.72,.70,.38)+vec3(.012,.012,.002),film*.6);
         diffuseColor.rgb=mix(diffuseColor.rgb,min(vec3(.85),diffuseColor.rgb*1.25+.04),vein*.28);
-        diffuseColor.rgb*=mix(.62,1.,smoothstep(-.32,.18,vPY)); // 모래에 묻힌 아랫부분 그늘
+        diffuseColor.rgb*=mix(.22,1.,smoothstep(-.3,.34,vPY)); // 모래에 묻힌 아랫부분 그늘
         float sub=smoothstep(${(G.WATER_Y + 0.04).toFixed(2)},${(G.WATER_Y - 0.04).toFixed(2)},vPW.y);
         float wet=max(sub,uWet*.85);
-        diffuseColor.rgb*=mix(1.,.80,wet);
+        diffuseColor.rgb*=mix(1.,.62,wet);
         diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.68,.72,.76),uSnow*.42*smoothstep(.45,.9,vPN.y)*(1.-sub));`)
       .replace('#include <roughnessmap_fragment>', `float subR=smoothstep(${(G.WATER_Y + 0.04).toFixed(2)},${(G.WATER_Y - 0.04).toFixed(2)},vPW.y);
-        float roughnessFactor=mix(.78,.17,max(subR,uWet*.78));`);
+        float roughnessFactor=mix(mix(.78,.2,uWet*.78),.62,subR); // 물속 돌은 번들거리지 않는다. 반짝임은 수면이 맡는다`);
   };
 
-  for (let k = 0; k < 3; k++) {
-    const items = lists[k]; if (!items.length) continue;
-    const im = new THREE.InstancedMesh(forms[k], mat, items.length);
+  const boulders = [];
+  lists.forEach((kinds, size) => kinds.forEach((items, k) => {
+    if (!items.length) return;
+    const [, , , , nw, nh] = SIZES[size], im = new THREE.InstancedMesh(shape(k, low ? Math.ceil(nw * 0.6) : nw, low ? Math.ceil(nh * 0.6) : nh), mat, items.length);
     items.forEach(([m, c], i) => { im.setMatrixAt(i, m); im.setColorAt(i, c); });
-    im.receiveShadow = true; im.castShadow = false;
-    scene.add(im);
-  }
+    im.receiveShadow = true; im.castShadow = size < 2 && !low; scene.add(im); if (!size) boulders.push(im);
+  }));
+  return boulders;
 }
 
 /** 관 안쪽에서 흘러나와 수면으로 떨어지는 입체 물줄기와 물방울 (2번 층: 배경 굴절) */

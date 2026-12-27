@@ -6,6 +6,7 @@ import { surface } from './surface.js';
 import { U, LOW } from './shared.js';
 import { route } from './walk.js';
 import { ripple } from './water.js';
+import { sidestep } from './meet.js';
 
 const V = T.Vector3, up = new V(0,1,0), { sin, cos, PI } = Math;
 const clamp = T.MathUtils.clamp;
@@ -165,7 +166,7 @@ export async function create({scene, nest, at}) {
     l.foot = plant(l,0); legs.push(l);
   }
   const jaw = new T.Group(); jaw.position.set(0,-.064,-.264); b.Head.add(jaw);
-  const api = {group,pos,mouth,onStep:null,busy:false,get yaw(){return yaw},get speed(){return speed},get afloat(){return afloat},
+  const api = {group,pos,mouth,onStep:null,busy:false,around:[],get gaze(){return target},get yaw(){return yaw},get speed(){return speed},get afloat(){return afloat},
     walkTo(x,z,cb) { path=route(pos.x,pos.z,x,z); arrive=cb; adrift=0; },
     stop() { path=[]; arrive=null; speed=0; },
     lookAt(v) { target=v; },
@@ -199,7 +200,8 @@ export async function create({scene, nest, at}) {
         const step=Math.min(d,pace*climb);
         if (d>0) { pos.x+=dx*step/d; pos.z+=dz*step/d; }
         speed=d>step?pace/Math.max(.00001,dt):step/Math.max(.00001,dt);
-        if (d<=step) { path.shift(); if (!path.length) { const cb=arrive; arrive=null; cb?.(); } }
+        const met=!afloat && !onBridge(pos.x,pos.z) && sidestep(pos,api.around,.3,reachable); // 다른 생물은 뚫지 않고 돌아간다
+        if (d<=step || met && Math.hypot(x-met.x,z-met.z)<met.r+.36) { path.shift(); if (!path.length) { const cb=arrive; arrive=null; cb?.(); } }
       }
     }
     if (!path.length && target && nest && !afloat) {
@@ -252,7 +254,7 @@ export async function create({scene, nest, at}) {
     if (afloat) body.rotation.set(.035*sin(time*1.7),0,.05*sin(time*1.3));
     body.updateWorldMatrix(true,false);
     inverse.copy(body.matrixWorld).invert();
-    const greeting = target && nest ? smooth(1.7,1.1,target.distanceTo(pos)) : 0;
+    const greeting = target && nest ? smooth(1.7,1.1,Math.hypot(target.x-pos.x,target.z-pos.z)) : 0;
     const look=target?clamp(angle(Math.atan2(target.x-pos.x,target.z-pos.z)-yaw),-.7,.7):.13*sin(time*1.75);
     b.Head.rotation.set(.09*sin(time*2.3)-.24*groom,look,.11*sin(time*1.3));
     b.Gaster.rotation.x=.04*sin(time*2.4);

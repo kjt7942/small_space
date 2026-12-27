@@ -9,13 +9,14 @@ export const clear = (x, z, r) => dry(x, z) && clearance(x, z) > r && stemDist(x
 
 export function crawl(x, z, { seed, speed, safe, rest = [1, 3], active = [4, 11], forward = 0 }) {
   const rand = rng(seed), time = ([lo, hi]) => lo + rand() * (hi - lo);
-  const me = { x, z, yaw: rand() * tau, moving: false, held: false };
+  const me = { x, z, yaw: rand() * tau, moving: false, held: false, around: [] }; // around: 비켜 갈 다른 생물 {x, z, r}
+  const blocked = (x, z) => me.around.some(o => { const d = hypot(x - o.x, z - o.z); return d < o.r && d < hypot(me.x - o.x, me.z - o.z); });
   let wait = rand() * rest[1], walk = 0, hold = 0, heading = me.yaw;
   function start() {
     const offset = .5 + rand() * 1.5, side = rand() < .5 ? -1 : 1;
     for (let i = 0; i < 8; i++) {
       const a = me.yaw + side * (offset + i * tau / 8);
-      if (!safe(me.x + sin(a) * .35, me.z + cos(a) * .35)) continue;
+      if (!safe(me.x + sin(a) * .35, me.z + cos(a) * .35) || blocked(me.x + sin(a) * .1, me.z + cos(a) * .1)) continue;
       heading = a; walk = time(active); return;
     }
     wait = time(rest);
@@ -32,7 +33,7 @@ export function crawl(x, z, { seed, speed, safe, rest = [1, 3], active = [4, 11]
       me.yaw += Math.max(-dt * 2, Math.min(dt * 2, turn(me.yaw, heading)));
       const dx = sin(me.yaw), dz = cos(me.yaw), d = speed * dt;
       const x = me.x + dx * d, z = me.z + dz * d;
-      if (!safe(x, z) || !safe(x + dx * forward, z + dz * forward) || walk <= 0) {
+      if (!safe(x, z) || !safe(x + dx * forward, z + dz * forward) || blocked(x, z) || walk <= 0) {
         walk = 0; wait = time(rest); return;
       }
       Object.assign(me, { x, z, moving: true });
@@ -66,17 +67,21 @@ const level = p => p.height ? p.height(p.x, p.z) : p.y;
 // 이륙과 착지는 같은 위치에서 이어지고, 중간 높이는 경로 아래의 겉면을 확인한다.
 export function flight(home, sites, { seed, speed, rest, lift, weave = 0, prepare = 0, settle = 0, roam = 0, cruise, near = 0 }) {
   const rand = rng(seed), me = { x: home.x, y: level(home), z: home.z, yaw: 0, wings: 0, flying: false };
-  let site = home, dest, route, elapsed = 0, wait = delay(), phase = 'rest', startled = false, stride = 0;
+  let site = home, dest, route, elapsed = 0, wait = delay(), phase = 'rest', startled = false, stride = 0, wish, dance;
   if (home.flower) home.flower.claimed = true;
   function delay() { return rest[0] + rand() * (rest[1] - rest[0]); }
   function start() {
-    let choices = sites.filter(p => p !== site && !p.flower?.claimed && hypot(p.x - me.x, p.z - me.z) > .7);
+    const free = p => p !== site && !p.flower?.claimed && (!p.ride || p.ride()) && hypot(p.x - me.x, p.z - me.z) > .7;
+    let choices = sites.filter(free);
+    const rides = choices.filter(p => p.ride);
     if (near) {
       const local = rand() < .72;
       const subset = choices.filter(p => (hypot(p.x - me.x, p.z - me.z) < near) === local);
       if (subset.length) choices = subset;
     }
     if (!choices.length) { wait = delay(); return; }
+    if (rides.length && rand() < .3) choices = rides; // 다른 생물의 등이나 머리
+    if (wish) { const p = sites.find(p => p.flower === wish && free(p)); if (p) choices = [p]; wish = null; }
     dest = choices[Math.floor(rand() * choices.length)];
     if (site.flower) site.flower.claimed = false;
     if (dest.flower) dest.flower.claimed = true;
@@ -93,17 +98,32 @@ export function flight(home, sites, { seed, speed, rest, lift, weave = 0, prepar
       rise = Math.max(rise, (surface(px, pz) + .13 * arch - y - dy * u) / arch);
     }
     rise += cruise ? .02 : .2;
-    route = { point, y, dy, rise, duration: Math.max(.45, (d + 1.3 * rise + 2 * weave) / speed) };
+    route = { point, y, dy, rise, tx: dest.x, ty: level(dest), tz: dest.z, duration: Math.max(.45, (d + 1.3 * rise + 2 * weave) / speed) };
     phase = prepare ? 'prepare' : 'fly'; elapsed = 0;
   }
   function face(dx, dz, dt) {
     if (hypot(dx, dz) > 1e-5) me.yaw += Math.max(-dt * 12, Math.min(dt * 12, turn(me.yaw, atan2(dx, dz))));
   }
-  return Object.assign(me, {
+  const api = Object.assign(me, {
     poke() { if (phase === 'rest') startled = true; },
+    /** 자리를 뜬다. flower를 주면 그 꽃으로 간다 */
+    go(flower) { wish = flower; if (phase === 'rest') startled = true; },
+
+    /** seconds 동안 path(t)의 {x, y, z}를 따라 난다 */
+    dance(path, seconds) {
+      const held = phase === 'fly' || phase === 'prepare' ? dest : site; if (held.flower) held.flower.claimed = false;
+      const p = path(0); dance = { path, seconds, from: { x: me.x, y: me.y, z: me.z }, join: Math.max(.6, hypot(p.x - me.x, p.y - me.y, p.z - me.z) / speed * 1.9) };
+      site = { x: me.x, y: me.y, z: me.z }; dest = null; phase = 'dance'; elapsed = 0; startled = false;
+    },
     step(dt, resting = false) {
-      elapsed += dt; me.flying = phase === 'fly' || (phase === 'rest' && !!site.hover);
-      if (phase === 'rest') {
+      elapsed += dt; me.asleep = resting; me.flying = phase === 'fly' || phase === 'dance' || (phase === 'rest' && !!site.hover);
+      if (phase === 'dance') {
+        const p = dance.path(elapsed), k = smooth(0, dance.join, elapsed), f = dance.from, x = f.x + (p.x - f.x) * k, z = f.z + (p.z - f.z) * k;
+        face(x - me.x, z - me.z, dt);
+        Object.assign(me, { x, z, y: Math.max(surface(x, z) + .02, f.y + (p.y - f.y) * k), wings: 1 });
+        if (elapsed > dance.join + dance.seconds) { site = { x, z, y: me.y }; phase = 'rest'; start(); }
+      } else if (phase === 'rest') {
+        if (site.ride) { Object.assign(me, { x: site.x, y: site.y, z: site.z }); if (!site.ride()) startled = true; } // 탄 생물과 함께 움직인다
         if (!resting && (startled || (wait -= dt) <= 0)) { startled = false; start(); }
         else if (!resting && site.roam && roam) {
           stride += dt;
@@ -121,9 +141,10 @@ export function flight(home, sites, { seed, speed, rest, lift, weave = 0, prepar
         face(dest.x - me.x, dest.z - me.z, dt);
         if (elapsed >= prepare) { phase = 'fly'; elapsed = 0; }
       } else if (phase === 'fly') {
-        const u = smooth(0, route.duration, elapsed), [x, z, arch] = route.point(u);
+        if (dest.ride && !dest.ride()) { dest.flower.claimed = false; site = { x: me.x, y: me.y, z: me.z }; phase = 'rest'; elapsed = 0; start(); return site; } // 앉으려던 등이 가 버렸다
+        const u = smooth(0, route.duration, elapsed), [px, pz, arch] = route.point(u), x = px + (dest.x - route.tx) * u, z = pz + (dest.z - route.tz) * u;
         face(x - me.x, z - me.z, dt);
-        Object.assign(me, { x, z, y: Math.max(surface(x, z), route.y + route.dy * u + route.rise * arch), wings: 1 });
+        Object.assign(me, { x, z, y: Math.max(surface(x, z), route.y + (route.dy + level(dest) - route.ty) * u + route.rise * arch), wings: 1 });
         if (u === 1) {
           site = dest; wait = delay(); stride = elapsed = 0;
           phase = settle && !site.hover ? 'settle' : 'rest';
@@ -135,4 +156,5 @@ export function flight(home, sites, { seed, speed, rest, lift, weave = 0, prepar
       return site;
     },
   });
+  return Object.defineProperties(api, { site: { get: () => site }, busy: { get: () => phase === 'dance' } });
 }

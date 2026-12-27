@@ -110,7 +110,8 @@ export function poser(pose) {
     rot.makeRotationFromEuler(eul.set(-pitch, sway * 0.06, lean - sway * 0.03, 'YXZ')); pose[0].copy(rot).setPosition(REST.body[0], REST.body[1] - me.dip + breath, REST.body[2]);
     let need = 0; if (!hop) for (const s of [1, -1]) need = max(need, (F[s > 0 ? 0 : 1].y - me.y) / SIZE - 0.02 - on(a, REST.hip, s).y); // 비탈에서 엉덩이가 발보다 내려앉지 않게 받친다
     lift += (need - lift) * ease(12); pose[0].elements[13] += lift;
-    gaze += ((me.mode === 'sit' ? 0.22 * sin(t * 0.37) * smooth(0.2, 0.7, abs(sin(t * 0.21))) : 0) - gaze) * ease(3); on(a, REST.head, 1); rot.makeRotationFromEuler(eul.set(-pitch * 0.38, gaze - sway * 0.04, lean * 0.5, 'YXZ')); pose[1].copy(rot).setPosition(a);
+    const w = me.mode === 'sit' && me.watch, look = w ? wrap(atan2(w.x - me.x, w.z - me.z) - me.yaw) : 9;
+    gaze += ((abs(look) < 1.7 ? max(-0.62, min(0.62, look)) : me.mode === 'sit' ? 0.22 * sin(t * 0.37) * smooth(0.2, 0.7, abs(sin(t * 0.21))) : 0) - gaze) * ease(3); on(a, REST.head, 1); rot.makeRotationFromEuler(eul.set(-pitch * 0.38, gaze - sway * 0.04, lean * 0.5, 'YXZ')); pose[1].copy(rot).setPosition(a);
     [1, -1].forEach((s, k) => {
       const j = 2 + k * 7, down = hop ? smooth(0.78, 1, u) : 1; let f = F[k], air = hop ? smooth(0.05, 0.34, u) * (1 - down) : 0;
       { // 뒷다리: 발목은 엉덩이 옆에 머물고 발만 땅에 남는다. 발이 뒤처지면 뒤꿈치가 들리고, 뛸 때는 넓적다리, 정강이, 발목이 차례로 뒤로 펴진다

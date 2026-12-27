@@ -27,10 +27,10 @@ export function createWater({ scene, camera }, post, env, sky) {
       void main(){ if(vD<=0.) discard; vec2 p=vW.xz; float e=.02, h=H(p); vec3 n=normalize(vec3(h-H(p+vec2(e,0.)),e,h-H(p+vec2(0.,e)))); vec3 v=normalize(vW-cameraPosition);
         float f=.045+.955*pow(1.-max(dot(-v,n),0.),4.); vec3 r=reflect(v,n); r.y=abs(r.y); vec2 s=gl_FragCoord.xy/res;
         vec3 under=texture2D(tBack,s+n.xz*vec2(.014,-.014)*min(vD*2.,1.)).rgb; float lit=dot(under,vec3(.3,.6,.1));
-        under*=1.+caustic(p*1.5+n.xz*.12)*smoothstep(.04,.32,lit)/(1.+lit*1.15)*min(uSunColor.r,1.)*smoothstep(.02,.25,vD)*.62*(1.-uRain*.7);
-        under*=exp(-vD*vec3(.95,.3,.34)); under+=vec3(.006,.03,.032)*envK*vD;
+        under*=1.+caustic(p*1.5+n.xz*.12)*smoothstep(.04,.32,lit)/(1.+lit*1.15)*min(uSunColor.r,1.)*smoothstep(.02,.25,vD)*.5*(1.-uRain*.7);
+        under*=exp(-vD*vec3(1.05,.30,.62)); under+=vec3(.002,.022,.016)*envK*vD*vD*2.;
         vec3 c=mix(under,min(env(r),envK*.72)*.52,f*.82);
-        c+=uSunColor*pow(max(dot(r,uSunDir),0.),2600.)*2.6*(1.-uRain*.85)+uSunColor*pow(max(dot(r,uSunDir),0.),60.)*.016;
+        c+=uSunColor*pow(max(dot(r,uSunDir),0.),2600.)*.9*(1.-uRain*.85)+uSunColor*pow(max(dot(r,uSunDir),0.),60.)*.016;
         // 물줄기가 떨어진 자리의 하얀 거품과 하류로 흘러가며 옅어지는 잔거품 띠
         vec2 sp=vec2(${SPOUT.x.toFixed(2)},${SPOUT.zHit.toFixed(2)}+uRain*.03), d2=p-sp; float sd=length(d2);
         if(sd<5.8){

@@ -26,7 +26,7 @@ const KEY = 'small_space', save = JSON.parse(localStorage.getItem(KEY) || '{"wel
 const spot = [save.at].flat(), known = spot.length === 3 && spot.every(Number.isFinite) && G.reachable(spot[0], spot[1]); // 땅이 바뀌어 설 수 없는 자리면 처음 자리에서
 const ctx = { scene, camera, renderer, season, at: known ? spot : undefined }, parts = [], files = import.meta.glob(['./veg.js', './ant.js', './critters.js', './audio.js', './ui.js']), only = params.get('only')?.split(',');
 let before; for (const n of ['veg', 'ant', 'critters', 'audio', 'ui']) { if (n === 'critters') { await landing; before = new Set(scene.children); } if (!files[`./${n}.js`] || (only && !only.includes(n))) continue; try { ctx[n] = await (await files[`./${n}.js`]()).create(ctx); parts.push(ctx[n]); } catch (e) { if (!import.meta.env.DEV) throw e; console.error(n, e.stack); } }
-const { veg, ant, critters, audio, ui } = ctx, land = await landing; for (const o of [...land.stones, land.button, scene.getObjectByName('toy')]) if (o) stampMesh(o); settleCosts(); // 땅은 다른 스레드가 셈하는 동안 나머지를 먼저 짓는다
+const { veg, ant, critters, audio, ui } = ctx, land = await landing; for (const o of [...land.stones, ...land.boulders, land.button, scene.getObjectByName('toy')]) if (o) stampMesh(o); settleCosts(); // 땅은 다른 스레드가 셈하는 동안 나머지를 먼저 짓는다
 
 // ---- 하루, 계절, 날씨 (한국 시간) ----
 const HOURS = { dawn: 6.6, morning: 8.3, noon: 12.5, dusk: 17.2, night: 22 }, clock = () => { const d = kst(); return d.getUTCHours() + d.getUTCMinutes() / 60; };
@@ -170,9 +170,10 @@ function step(dt) {
   sky.update(hour, rain, dt); air.update(sky, rain, snowing, season); water.update(rain); peer(dt); aim(dt);
   if (sleepAt) { const left = (sleepAt - performance.now()) / 1000, k = clamp(1 - left / 12, 0, 1); post.S.dark.value = k; audio?.setVolume && left < 12 && audio.fade?.(1 - k); if (left < -2) { sleepAt = 0; } } post.S.time.value = t;
 }
+let peak = 0; // 프레임 정보 창이 마지막으로 읽은 뒤 가장 오래 걸린 프레임(ms)
 function frame(now) {
   if (LOW && now - last < (half ? 28 : 10)) return; // 120Hz 폰에서 두 배로 일해 뜨거워지지 않게
-  const raw = now - last; last = now; if (shooting) return; const dt = Math.min(0.05, raw / 1000), c = performance.now(); if (raw < 200) { mean += (raw - mean) * 0.05; adapt(raw); }
+  const raw = now - last; last = now; if (shooting) return; const dt = Math.min(0.05, raw / 1000), c = performance.now(); peak = Math.max(peak, raw); if (raw < 200) { mean += (raw - mean) * 0.05; adapt(raw); }
   step(dt); renderer.info.reset(); if (n % (LOW && !half ? 3 : 2) === 0 || (raw > 30 && !LOW)) renderer.shadowMap.needsUpdate = true; post.render(scene, camera, sky.sun); n++; cpu += (performance.now() - c - cpu) * 0.05;
   if (n === 3) { cover.textContent = ""; cover.style.opacity = 0; cover.style.pointerEvents = "none"; setTimeout(() => cover.remove(), 700); arrive(); }
 }
@@ -188,3 +189,14 @@ function set(h, c, r) { hour = wantHour = h; weather = r ? 'rain' : 'clear'; rai
 /** 점검용: 그리지 않고 시간만 빨리 감는다(실제와 같은 1/30초 걸음) */
 function skip(sec) { for (let i = 0; i < sec * 30; i++) step(1 / 30); }
 window.__garden = { ready: true, set, skip, ctx, U, G, post, sky, land, water, pearls, save, bench, tap, photo, view, want, get hour() { return hour; }, stats: () => ({ ms: +mean.toFixed(1), cpu: +cpu.toFixed(1), calls: renderer.info.render.calls, tris: renderer.info.render.triangles, ratio: +ratio.toFixed(2), buf: renderer.getDrawingBufferSize(new THREE.Vector2()).toArray() }) };
+// F1: 프레임 정보 창. 켜 둔 동안만 0.5초마다 읽는다
+let info, infoTimer;
+addEventListener('keydown', e => {
+  if (e.code !== 'F1') return; e.preventDefault(); e.stopImmediatePropagation(); if (e.repeat) return;
+  if (info) { clearInterval(infoTimer); info.remove(); info = null; return; }
+  info = document.body.appendChild(document.createElement('pre')); info.id = 'info'; info.style.cssText = 'position:fixed;left:12px;top:12px;margin:0;padding:10px 14px;z-index:98;pointer-events:none;border-radius:8px;background:#0c120bcc;color:#dfe8d2;font:13px/1.6 Consolas,monospace;white-space:pre';
+  const gl = renderer.getContext(), ext = gl.getExtension('WEBGL_debug_renderer_info'), gpu = ext ? gl.getParameter(ext.UNMASKED_RENDERER_WEBGL).replace(/^ANGLE \([^,]*, */, '').replace(/ \(0x.*| Direct3D.*/, '') : '알 수 없음';
+  let n0 = n, t0 = performance.now(); peak = 0;
+  const show = () => { const s = window.__garden.stats(), t = performance.now(), fps = (n - n0) * 1000 / (t - t0); info.textContent = [`초당 프레임  ${n > n0 ? fps.toFixed(0) : '-'}`, `프레임 시간  ${s.ms} ms (최대 ${peak.toFixed(1)})`, `CPU 시간     ${s.cpu} ms`, `그리기 호출  ${s.calls.toLocaleString()}`, `삼각형       ${(s.tris / 1e6).toFixed(2)}백만`, `해상도       ${s.buf.join(' x ')} (배율 ${s.ratio})`, `그래픽카드   ${gpu}`, `모드         ${LOW ? '폰' : 'PC'}`].join('\n'); n0 = n; t0 = t; peak = 0; };
+  show(); infoTimer = setInterval(show, 500);
+}, true);
