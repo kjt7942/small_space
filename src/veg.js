@@ -13,6 +13,9 @@ function foliage(factor=1) {
     s.vertexShader = `
       uniform float uTime, uWind;
       uniform vec4 uTouch, uFrog;
+      uniform vec3 uSnail[3];
+      // 달팽이 배 밑이면 1, y에는 그 자리의 높이
+      vec2 below(vec3 p, vec3 a, vec3 b) { vec3 d=b-a; float k=clamp(dot(p.xz-a.xz,d.xz)/max(1e-4,dot(d.xz,d.xz)),0.,1.); vec3 q=a+d*k; return vec2(1.-smoothstep(.27,.52,length(p.xz-q.xz)),q.y); }
       varying float tip;
       varying vec3 eye;
     ` + s.vertexShader.replace('#include <begin_vertex>', `
@@ -23,6 +26,10 @@ function foliage(factor=1) {
       vec2 push = b*(1.-smoothstep(.0,1.3,length(b)))*uTouch.w;
       float under = (1.-smoothstep(uFrog.w*.62,uFrog.w*1.15,length(p.xz-uFrog.xz)))*step(-9.,uFrog.y); // 개구리 몸에 눌린 이끼
       transformed.y -= under*max(0.,p.y-uFrog.y-.05*tip)/length(instanceMatrix[1].xyz);
+      if(uSnail[1].y>-9. && distance(p.xz,uSnail[1].xz)<2.6) {
+        vec2 a=below(p,uSnail[0],uSnail[1]), c=below(p,uSnail[1],uSnail[2]); if(c.x>a.x) a=c;
+        transformed.y -= a.x*max(0.,p.y-a.y-.05*tip)/length(instanceMatrix[1].xyz);
+      }
       // 다발마다 따로, 어쩌다 한 번 잎끝만 파르르 떤다. 이웃과 이어져 물결로 보이면 어지럽다
       float seed = fract(sin(dot(instanceMatrix[3].xz,vec2(12.9898,78.233)))*43758.5453)*6.2832;
       push += vec2(cos(seed),sin(seed))*.02*(.5+uWind)*smoothstep(.93,1.,sin(uTime*.31+seed*3.))*sin(uTime*5.+seed+position.x*9.)*tip*tip;

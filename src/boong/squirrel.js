@@ -1,7 +1,7 @@
 // 도토리와 도토리를 굴리는 다람쥐 모형. 다람쥐는 +x를 보고 서고, 도토리 가운데가 원점이다
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { dye, loft, surface } from './snail.js';
+import { dye, loft, surface } from './shapes.js';
 import { MOVER_R, noise } from './track.js';
 import { LOW } from '../shared.js';
 

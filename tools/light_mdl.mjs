@@ -24,3 +24,4 @@ function light(name, keep, err) {
 }
 for (const f of readdirSync(new URL('mdl/cars/', root))) light('cars/' + f, 0.22, 0.012);
 light('rocks.glb', 0.35, 0.006);
+light('snail.glb', 0.22, 0.004);

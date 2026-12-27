@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { height, ROCKS, WATER_Y } from './ground.js';
 import { surface, stampSolid } from './surface.js';
-import { clear, dragonFlight, dry, landingSites, ladyFlight, pillWalk, snailWalk, visitorFlight } from './life.js';
+import { clear, dragonFlight, dry, landingSites, landSnailWalk, ladyFlight, pillWalk, visitorFlight } from './life.js';
 
 const dt = 1 / 30, frames = 300 * 30;
 const distance = (a, b) => Math.hypot(a.x - b.x, (a.y ?? 0) - (b.y ?? 0), a.z - b.z);
@@ -11,7 +11,7 @@ const stone = [0, 1.65, 0, -1, 0, -1, 1, 0, -1, 1, 0, 1, -1, 0, 1];
 stampSolid(ROCKS.map(({x,z,r}) => [stone, [0,1,2,0,2,3,0,3,4,0,4,1],
   [r,0,0,0,0,1,0,0,0,0,r,0,x,height(x,z),z,1]]));
 
-for (const [me, speed, radius, name] of [[pillWalk(), .23, .34, '공벌레'], [snailWalk(), .075, .78, '달팽이']]) {
+for (const [me, speed, radius, name] of [[pillWalk(), .23, .34, '공벌레'], [landSnailWalk(), .075, .78, '달팽이']]) {
   const home = {...me};
   let far = 0, travelled = 0, waits = 0;
   for (let i = 0; i < frames; i++) {

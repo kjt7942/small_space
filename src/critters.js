@@ -1,6 +1,6 @@
 import * as T from 'three';
 import { treeFrog, hopper } from './frog.js';
-import { snail as gardenSnail } from './boong/snail.js';
+import { landSnail, spine } from './snail.js';
 import { dragonflies } from './boong/dragonfly.js';
 import { beeBody, beeWings } from './boong/bees.js';
 import { daisy } from './boong/plants.js';
@@ -11,7 +11,7 @@ import { brookFish } from './fish.js';
 import { ripple } from './water.js';
 import { height, smooth, PATH, TRAIL, BRIDGE, rng, walkable } from './ground.js';
 import { surface } from './surface.js';
-import { dragonFlight, ladyFlight, landingSites, pillWalk, snailWalk, visitorFlight } from './life.js';
+import { dragonFlight, ladyFlight, landingSites, landSnailWalk, pillWalk, visitorFlight } from './life.js';
 import { meetings } from './meet.js';
 import { U, LOW } from './shared.js';
 import { create as createAnt } from './ant.js';
@@ -27,7 +27,8 @@ function oval(x,y,z,a,b,c) {
   return new T.SphereGeometry(1,16,10).scale(a,b,c).translate(x,y,z);
 }
 const slope=new V(), tilt=new T.Quaternion(), turn=new T.Quaternion();
-function pose(root,x,y,z,yaw,at=surface,level=0,e=.065) {
+function pose(root,x,y,z,yaw,at=surface,level=0) {
+  const e=.065;
   root.position.set(x,y,z);
   slope.set(at(x-e,z)-at(x+e,z),2*e,at(x,z-e)-at(x,z+e)).normalize().lerp(up,level).normalize();
   root.quaternion.copy(tilt.setFromUnitVectors(up,slope)).multiply(turn.setFromAxisAngle(up,yaw));
@@ -130,29 +131,24 @@ function lady(root,scene,flowers,perches,rides) {
   }};
 }
 
-function snail(root,seat) {
-  const model=gardenSnail(), walk=snailWalk();
-  root.add(model.g); model.g.scale.setScalar(1.38);
-  let hit=99, shy=1, slide=0;
-  // 껍데기 꼭대기에 다른 생물이 앉는다
-  root.updateMatrixWorld(true); const top=new V(-.3,0,0); top.y=new T.Raycaster(new V(-.3,9,0),new V(0,-1,0)).intersectObject(model.g,true)[0]?.point.y??1.9;
-  walk.face={x:0,z:0}; walk.body=[-1,0,1].map(()=>({x:0,z:0,r:.6}));
-  walk.flinch=()=>{hit=0;walk.hide(3)}; seat.ride=()=>hit>1;
-  function place() {
-    pose(root,walk.x,surface(walk.x,walk.z),walk.z,walk.yaw-PI/2,surface,.45,.8); // 몸길이만큼 떨어진 두 곳의 높이로 눕는다
-    const s=sin(walk.yaw),c=cos(walk.yaw); walk.body.forEach((o,i)=>{o.x=walk.x+s*(i-1)*1.05;o.z=walk.z+c*(i-1)*1.05;});
-    walk.face.x=walk.x+s*1.7; walk.face.z=walk.z+c*1.7;
-    const p=slope.copy(top).applyQuaternion(root.quaternion).add(root.position); seat.x=p.x; seat.y=p.y; seat.z=p.z;
+/** 유니티판의 달팽이. 스치면 더듬이와 머리만 움츠리고, 만지거나 땅이 마르면 껍데기 속으로 들어간다 */
+async function landSnailOn(root,loading,seat) {
+  const model=await loading, walk=landSnailWalk(), line=spine(walk), speed=.075, p=new V(); root.add(model.g);
+  let hit=99, bump=99, shy=0, pull=0;
+  walk.pos=model.g.position; walk.face={x:0,z:0}; walk.body=[-.55,.05,.6].map(at=>({at,x:0,z:0,r:.6})); seat.ride=()=>hit>1;
+  walk.flinch=()=>{bump=0;walk.hide(3)};
+  function draw(dt,t) {
+    model.draw(walk,line,dt,t,speed,shy,pull);
+    for(const o of walk.body){model.at(o.at,0,p); o.x=p.x; o.z=p.z;}
+    [-.68,0,.66].forEach((z,i)=>model.at(z*(1-.75*shy),0,U.uSnail.value[i])); // 배 밑의 이끼가 눌린다
+    model.at(.72,.05,p); walk.face.x=p.x; walk.face.z=p.z; model.at(-.12,.865-.09*smooth(.45,1,shy),p); seat.x=p.x; seat.y=p.y; seat.z=p.z;
   }
-  place();
-  return {me:walk,poke(){hit=0;walk.hide(4.5)},update(dt,t){
-    hit+=dt;
-    const dry=U.uWet.value<.42 && Math.sin(t*.09)>.35, hiding=dry||hit<.8; // 마른 날에는 기어 다니다 틈틈이 껍데기 속에서 쉰다
-    shy=T.MathUtils.damp(shy,hiding?1:0,hiding?8:1.05,dt);
-    walk.step(dt,dry,shy>.1);
-    if(walk.moving) slide+=dt;
-    place();
-    model.tick(slide,0,null,true,hit,shy,t);
+  draw(0,0);
+  return {me:walk,model,poke(){hit=0;walk.hide(4.5)},update(dt,t){
+    hit+=dt; bump+=dt;
+    const dry=U.uWet.value<.42 && sin(t*.09+2.2)>.35, to=dry||hit<3?1:bump<1.8?.3:0;
+    pull=T.MathUtils.damp(pull,to>0?1:0,to>0?9:.9,dt); shy=T.MathUtils.damp(shy,to,to>shy?(hit<3?6:bump<1.8?5:.8):.7,dt); // 더듬이가 먼저 들어가고, 나올 때는 몸이 먼저 나온다
+    walk.step(dt,dry,shy>.08); draw(dt,t);
   }};
 }
 async function frogOn(root,ctx,loading,seat) {
@@ -176,7 +172,7 @@ function daisies(scene) {
   return flowers;
 }
 
-function* visitors(scene,list,flowers,perches,rides,world) {
+function* visitors(scene,list,flowers,perches,rides,world,was) {
   const air=new T.Group(); air.visible=false; scene.add(air);
   const pond=new T.Group(); air.add(pond);
   const render=dragonflies(pond,[{x:0,y:0,z:0,s:0,sit:false}],false);
@@ -187,7 +183,7 @@ function* visitors(scene,list,flowers,perches,rides,world) {
   const rush={x:tip.x,y:tip.y+.27,z:tip.z};
   const log={x:BRIDGE.x+BRIDGE.half-.22,y:BRIDGE.y+.27,z:BRIDGE.z-.16};
   const pool=[[-6,2.05,-3],[-5.8,1.65,-6.9],[-7.5,1.9,-1.8],[-6.7,2.45,-4.7],[-5.9,2.9,-8.3]].map(([x,y,z])=>({x,y,z,hover:true}));
-  const dart=dragonFlight(pool[0],[...pool,rush,log]);
+  const dart=dragonFlight(pool[0],[...pool,rush,log]), back=(me,k)=>{const at=was(k,2); if(at) me.resume(...at);}; back(dart,'dragonfly');
   function cutout(mat) { mat.transparent=false; mat.depthWrite=true; mat.alphaTest=.09; mat.color?.multiplyScalar(.55); }
   cutout(pond.children[1].material); world.dragonfly=dart;
   list.push({name:'잠자리',pos:pond.position,get r(){return air.visible ? .92 : 0},poke:dart.poke});
@@ -215,7 +211,7 @@ function* visitors(scene,list,flowers,perches,rides,world) {
     const sites=name?[...blooms,...perches.slice(i*3,i*3+5),...perches.slice(-6),rides.snail,rides.frog]:blooms;
     const home=blooms[i].flower.claimed?sites.find(p=>!p.flower?.claimed):blooms[i];
     const me=visitorFlight(i,home??{...blooms[i],flower:null,y:blooms[i].y+.65},sites);
-    if(name) world.butterflies.push(me); else world.bee=me;
+    if(name) world.butterflies.push(me); else world.bee=me; back(me,'air'+i);
     let wing=name?0:1;
     root.position.set(me.x,me.y,me.z);
     list.push({name:name??'꿀벌',pos:root.position,get r(){return air.visible ? .66 : 0},poke:me.poke});
@@ -237,14 +233,16 @@ function* visitors(scene,list,flowers,perches,rides,world) {
     if(air.visible) render.pose(t,LOW?1.72:2.1,dart.wings);
   };
 }
+/** 지난번에 있던 자리. 저장값이 망가졌으면 없는 셈 친다 */
+const recall=life=>(k,n)=>{const v=life?.[k]; return Array.isArray(v)&&v.length>=n&&v.every(Number.isFinite)?v:null;};
 export async function create(ctx) {
-  const list=[], updates=[], frogLoading=treeFrog(); let frog; // 청개구리는 받아 오는 동안 나머지를 먼저 짓는다
+  const list=[], updates=[], frogLoading=treeFrog(), snailLoading=landSnail(); let frog; // 청개구리는 받아 오는 동안 나머지를 먼저 짓는다
   const flowers=daisies(ctx.scene), perches=landingSites(173);
-  const seat=()=>({x:0,y:0,z:0,flower:{},ride:()=>false}), rides={snail:seat(),frog:seat()}, world={ants:[],butterflies:[]};
-  for(const [name,r,make] of [['공벌레',.35,pill],['칠성무당벌레',.38,root=>lady(root,ctx.scene,flowers,perches,rides)],['달팽이',1.45,root=>snail(root,rides.snail)],["청개구리",.85,async root=>frog=await frogOn(root,ctx,frogLoading,rides.frog)]]) {
+  const seat=()=>({x:0,y:0,z:0,flower:{},ride:()=>false}), rides={snail:seat(),frog:seat()}, world={ants:[],butterflies:[]}, was=recall(ctx.life);
+  for(const [name,r,make] of [['공벌레',.35,pill],['칠성무당벌레',.38,root=>lady(root,ctx.scene,flowers,perches,rides)],['달팽이',1.45,root=>landSnailOn(root,snailLoading,rides.snail)],["청개구리",.85,async root=>frog=await frogOn(root,ctx,frogLoading,rides.frog)]]) {
     const group=new T.Group(); ctx.scene.add(group);
     const {me,poke,update}=await make(group,ctx.scene); world[{공벌레:'pill',칠성무당벌레:'lady',달팽이:'snail',청개구리:'frog'}[name]]=me;
-    list.push({name,get pos(){return group.position},get r(){return group.visible?r:0},poke});
+    list.push({name,pos:me.pos??group.position,get r(){return group.visible?r:0},poke});
     updates.push(update);
   }
   const friends=[]; let glancing=0, looked;
@@ -253,7 +251,7 @@ export async function create(ctx) {
   if(ctx.ant) world.ants.push({ant:ctx.ant,pos:ctx.ant.pos,get speed(){return ctx.ant.speed},get afloat(){return ctx.ant.afloat},look:glance,startle:p=>glance(p,1.5)});
   updates.push(dt=>{ if(glancing>0 && ((glancing-=dt)<=0 || ctx.ant.gaze!==looked)) { if(ctx.ant.gaze===looked) ctx.ant.lookAt(null); glancing=0; } });
   for(const [i,[x,z]] of [PATH[1],TRAIL[1],PATH[5]].entries()) {
-    const ant=await createAnt({scene:ctx.scene,nest:[x,z]}), rand=rng(452+i*93);
+    const here=was('ant'+i,3), ant=await createAnt({scene:ctx.scene,nest:here&&walkable(here[0],here[1],.43)?here:[x,z]}), rand=rng(452+i*93);
     friends.push(ant);
     let pause=1+i*.74,cooldown=0,leader=null,follow=0,timeout=0,stuck=0,at=ant.pos.clone();
     function rest(t) { ant.stop(); ant.lookAt(null); pause=t; }
@@ -303,18 +301,26 @@ export async function create(ctx) {
   }
   const fish=brookFish(ctx.scene,ripple,ctx.camera);
   updates.push((dt,t)=>fish.update(dt,t));
-  world.fish=fish.school;
-  const {pill:roly,snail:slow,frog:hop}=world, bodies=[Object.assign(roly,{r:.4}),hop,...slow.body];
+  world.fish=fish.school; fish.school.resume(was('fish',5));
+  for(const k of ['pill','snail','frog','lady']) { const at=was(k,2); if(at) world[k].resume(...at); } // 무당벌레는 달팽이 등에 앉아 있었을 수도 있어 맨 나중
+  const {pill:roly,snail:slow,frog:hop}=world, bodies=[Object.assign(roly,{r:.4}),hop,...slow.body], wide=(list,r)=>list.map(o=>({get x(){return o.x},get z(){return o.z},r}));
   const crowd=world.ants.map(({pos})=>({get x(){return pos.x},get z(){return pos.z},r:.46}));
   world.ants.forEach(({ant},i)=>{ant.around=[...bodies,...crowd.filter((_,j)=>j!==i)];});
-  roly.around=[hop,...slow.body.map(o=>({get x(){return o.x},get z(){return o.z},r:1})) ]; slow.around=[hop,roly].map(o=>({get x(){return o.x},get z(){return o.z},r:1.7}));
+  roly.around=[hop,...wide(slow.body,1)]; slow.around=wide([hop,roly],1.9);
   const seen=[], meet=meetings(world,{ripple,on:k=>{seen.push(k); if(seen.length>99) seen.shift();}});
   let visitorsTick, making;
-  const api={fish:fish.school,seen,world,frog:frog.me,get list(){return list.filter(o=>o.r>0)},season:ctx.season,update(dt,t){
+  /** 다시 열 때 이어 갈 자리들. 겨울처럼 아직 오지 않은 손님은 지난 값을 둔다 */
+  function where() {
+    const {pill,snail,frog,lady,dragonfly,bee,butterflies}=world, o={pill,snail,frog,lady,dragonfly,air3:bee}, out={...(typeof ctx.life==='object'&&ctx.life)}, r=v=>+v.toFixed(2);
+    butterflies.forEach((b,i)=>{o['air'+i]=b;}); friends.forEach((a,i)=>{o['ant'+i]={x:a.pos.x,z:a.pos.z,yaw:a.yaw};});
+    for(const k in o) if(o[k]) out[k]=[o[k].x,o[k].z,o[k].yaw,...(k==='frog'?[frog.side]:[])].map(r);
+    out.fish=fish.school.packs.map(p=>r(p.z)); return out;
+  }
+  const api={where,fish:fish.school,seen,world,frog:frog.me,get list(){return list.filter(o=>o.r>0)},season:ctx.season,update(dt,t){
     dt=Math.max(0,dt);
     for(const fn of updates)fn(dt,t,api.season);
     if(!visitorsTick && api.season!=='winter' && (!LOW || !document.getElementById('wait'))) {
-      making??=visitors(ctx.scene,list,flowers,perches,rides,world);
+      making??=visitors(ctx.scene,list,flowers,perches,rides,world,was);
       const result=making.next();
       if(result.done) { visitorsTick=result.value; making=null; }
     }

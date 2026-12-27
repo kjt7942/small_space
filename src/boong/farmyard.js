@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { planks, rope, ropeMat } from './crafts.js';
 import { mergeParts } from './merge.js';
-import { surface } from './snail.js';
+import { surface } from './shapes.js';
 
 const { PI, sin, min, abs } = Math;
 // 세로로 선 각목. 모서리는 깎이고 조금 휘었으며, 잘린 끝은 밝다

@@ -24,7 +24,7 @@ const post = createPost(renderer, { samples: LOW ? 2 : 4, taps: LOW ? 20 : 56, l
 const kst = () => new Date(Date.now() + 9 * 36e5); const SEASONS = ['auto', 'spring', 'summer', 'autumn', 'winter'], month = kst().getUTCMonth() + 1, native = month < 3 || month > 11 ? 'winter' : month < 6 ? 'spring' : month < 9 ? 'summer' : 'autumn'; let pickedSeason = SEASONS.includes(params.get('season')) ? params.get('season') : 'auto', season = pickedSeason === 'auto' ? native : pickedSeason;
 const KEY = 'small_space', save = JSON.parse(localStorage.getItem(KEY) || '{"well":0,"full":0}'), FULL = 12, store = () => localStorage.setItem(KEY, JSON.stringify(save));
 const spot = [save.at].flat(), known = spot.length === 3 && spot.every(Number.isFinite) && G.reachable(spot[0], spot[1]); // 땅이 바뀌어 설 수 없는 자리면 처음 자리에서
-const ctx = { scene, camera, renderer, season, at: known ? spot : undefined }, parts = [], files = import.meta.glob(['./veg.js', './ant.js', './critters.js', './audio.js', './ui.js']), only = params.get('only')?.split(',');
+const ctx = { scene, camera, renderer, season, at: known ? spot : undefined, life: save.life }, parts = [], files = import.meta.glob(['./veg.js', './ant.js', './critters.js', './audio.js', './ui.js']), only = params.get('only')?.split(',');
 let before; for (const n of ['veg', 'ant', 'critters', 'audio', 'ui']) { if (n === 'critters') { await landing; before = new Set(scene.children); } if (!files[`./${n}.js`] || (only && !only.includes(n))) continue; try { ctx[n] = await (await files[`./${n}.js`]()).create(ctx); parts.push(ctx[n]); } catch (e) { if (!import.meta.env.DEV) throw e; console.error(n, e.stack); } }
 const { veg, ant, critters, audio, ui } = ctx, land = await landing; for (const o of [...land.stones, ...land.boulders, land.button, scene.getObjectByName('toy')]) if (o) stampMesh(o); settleCosts(); // 땅은 다른 스레드가 셈하는 동안 나머지를 먼저 짓는다
 
@@ -80,8 +80,8 @@ const nearRay = (p, r) => ray.ray.distanceToPoint(p) < r, away = p => p.distance
 function tap(cx, cy) {
   const p = ground(cx, cy); if (!ant) return; const c = (critters?.list ?? []).concat(land.toyPoke ?? []).filter(c => nearRay(c.pos, Math.max(c.r, away(c.pos) * 0.012))).sort((a, b) => away(a.pos) - away(b.pos))[0];
   if (nearRay(ant.pos, 0.55)) { errand++; ant.stop(); return; }
+  const d = pearls.find(q => q.state === 'rest' && nearRay(q.m.position, Math.max(q.r * 1.5, away(q.m.position) * 0.014))); if (d && !(c && away(c.pos) < away(d.m.position) - c.r)) return fetchDew(d); // 작은 이슬이 먼저다. 생물 뒤에 가린 것만 빼고
   if (c) { c.poke(); return; }
-  const d = pearls.find(q => q.state === 'rest' && nearRay(q.m.position, Math.max(q.r * 1.5, away(q.m.position) * 0.014))); if (d) return fetchDew(d);
   if (nearRay(wellPos, G.WELL.r)) return carrying ? pour() : ant.walkTo(G.WELL.x + 0.3, G.WELL.z + G.WELL.r + 0.6);
   const at = y => { const o = ray.ray.origin, d = ray.ray.direction; return hit.copy(d).multiplyScalar((y - o.y) / d.y).add(o); }; // 시선이 그 높이에서 닿는 곳
   if (p && G.height(p.x, p.z) < G.WATER_Y - 0.06) { const b = at(G.BRIDGE.y); if (!G.onBridge(b.x, b.z)) { const w = at(G.WATER_Y); ripple(w.x, w.z, 1); audio?.drop(w, 0.3); critters?.fish.scare(w.x, w.z); if (!G.onBridge(ant.pos.x, ant.pos.z)) { errand++; ant.walkTo(w.x, w.z); } return; } } // 물을 건드리면 물결이 일고 물고기가 흩어진다
@@ -179,8 +179,8 @@ function frame(now) {
 }
 step(0); await shaders; last = performance.now(); renderer.setAnimationLoop(frame);
 canvas.addEventListener('webglcontextlost', e => { e.preventDefault(); remember(); if (Date.now() - (save.lost || 0) > 6e4) { save.lost = Date.now(); store(); location.reload(); } }); // 폰이 메모리를 거둬 가면 보던 자리에서 다시 연다
-// 개미가 있던 자리를 적어 둔다. 갑자기 꺼져도 몇 초 전 자리는 남는다
-const remember = () => { if (!ant) return; save.at = [ant.pos.x, ant.pos.z, ant.yaw].map(v => +v.toFixed(3)); if (!fixed) { const c = peek ?? want; save.cam = [c.d, c.a, c.y % 360, mode, want.x, want.z].map(v => typeof v === 'number' ? +v.toFixed(2) : v); } store(); };
+// 개미와 생물들이 있던 자리를 적어 둔다. 갑자기 꺼져도 몇 초 전 자리는 남는다
+const remember = () => { if (!ant) return; save.at = [ant.pos.x, ant.pos.z, ant.yaw].map(v => +v.toFixed(3)); if (critters) save.life = critters.where(); if (!fixed) { const c = peek ?? want; save.cam = [c.d, c.a, c.y % 360, mode, want.x, want.z].map(v => typeof v === 'number' ? +v.toFixed(2) : v); } store(); };
 addEventListener('pagehide', remember); document.addEventListener('visibilitychange', () => document.hidden && remember()); setInterval(remember, 5000);
 /** 화면 없이도 잴 수 있게: GPU가 끝날 때까지 기다린 한 프레임 시간 */
 function bench(k = 40) { renderer.setAnimationLoop(null); const gl = renderer.getContext(), px = new Uint8Array(4), go = () => { frame(last + 16.7); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px); }; for (let i = 0; i < 6; i++) go(); const a = performance.now(); for (let i = 0; i < k; i++) go(); const ms = (performance.now() - a) / k; last = performance.now(); renderer.setAnimationLoop(frame); return +ms.toFixed(2); }

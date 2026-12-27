@@ -31,6 +31,8 @@ export function hopper(seed = 3) {
   const r = rng(seed), at = bank(-1, 5.2), me = { x: at.x, z: at.z, y: floor(at.x, at.z), yaw: 0.9, side: -1, dir: -1, mode: 'sit', t: 0, wait: 4, calm: 12, nose: 0.42, dip: 0.1, vn: 0, vd: 0, u: 0, goal: null, hops: 0, walks: 0, steps: 0, crossings: 0, landed: 0, avoid: null };
   const spot = ([lx, lz], x, z, y) => { const X = x + (lx * cos(y) + lz * sin(y)) * SIZE, Z = z + (lz * cos(y) - lx * sin(y)) * SIZE; return { x: X, z: Z, y: floor(X, Z), yaw: y }; };
   me.feet = HOME.map(h => ({ ...spot(h, me.x, me.z, me.yaw), k: 1, q: 1, lift: 0 }));
+  /** 지난번에 있던 물가에서 잇는다 */
+  me.resume = (x, z, yaw = me.yaw, side = me.side) => { const p = abs(z) < 9.5 && abs(side) === 1 && bank(side, z); if (!p) return; Object.assign(me, { x: p.x, z: p.z, y: floor(p.x, p.z), yaw, side }); me.feet = HOME.map(h => ({ ...spot(h, me.x, me.z, yaw), k: 1, q: 1, lift: 0 })); };
   const clear = (a, b) => { for (let i = 1; i < 9; i++) if (!walkable(a.x + (b.x - a.x) * i / 8, a.z + (b.z - a.z) * i / 8, 0.3)) return false; return height(b.x, b.z) > -0.36 && abs(a.z - BRIDGE.z) > 0.8 && (a.z - BRIDGE.z) * (b.z - BRIDGE.z) > 0; };
   const facing = p => wrap(atan2(p.x - me.x, p.z - me.z) - me.yaw);
   function walkTo() { // 물가를 따라 세 걸음 안쪽

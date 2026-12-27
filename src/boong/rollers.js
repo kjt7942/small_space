@@ -1,7 +1,7 @@
 // 굴러오는 것: 알밤, 가시 돋은 밤송이, 눈덩이. 길을 가로지르는 방향(x)으로 구른다
 import * as THREE from 'three';
 import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
-import { canvas, dye, surface } from './snail.js';
+import { canvas, dye, surface } from './shapes.js';
 import { fur } from './squirrel.js';
 import { MOVER_R, noise } from './track.js';
 import { LOW } from '../shared.js';

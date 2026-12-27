@@ -7,7 +7,7 @@ export const turn = (from, to) => atan2(sin(to - from), cos(to - from));
 export const dry = (x, z) => Math.abs(x) < BOUND.x - .4 && z > BOUND.z0 + .4 && z < BOUND.z1 - .4 && height(x, z) > WATER_Y + .12;
 export const clear = (x, z, r) => dry(x, z) && clearance(x, z) > r && stemDist(x, z) > r && solid(x, z) < .12;
 
-export function crawl(x, z, { seed, speed, safe, rest = [1, 3], active = [4, 11], forward = 0 }) {
+export function crawl(x, z, { seed, speed, safe, rest = [1, 3], active = [4, 11], forward = 0, turning = 2 }) {
   const rand = rng(seed), time = ([lo, hi]) => lo + rand() * (hi - lo);
   const me = { x, z, yaw: rand() * tau, moving: false, held: false, around: [] }; // around: 비켜 갈 다른 생물 {x, z, r}
   const blocked = (x, z) => me.around.some(o => { const d = hypot(x - o.x, z - o.z); return d < o.r && d < hypot(me.x - o.x, me.z - o.z); });
@@ -22,6 +22,8 @@ export function crawl(x, z, { seed, speed, safe, rest = [1, 3], active = [4, 11]
     wait = time(rest);
   }
   return Object.assign(me, {
+    /** 지난번에 있던 자리에서 잇는다. 설 수 없는 곳이면 처음 자리 그대로 */
+    resume(x, z, yaw = me.yaw) { if (safe(x, z)) { Object.assign(me, { x, z, yaw }); heading = yaw; } },
     hide(seconds, extension = 0) { hold = Math.max(Math.min(40, hold + extension), seconds); me.held = true; },
     step(dt, asleep = false, opening = false) {
       me.moving = false;
@@ -30,10 +32,12 @@ export function crawl(x, z, { seed, speed, safe, rest = [1, 3], active = [4, 11]
       if (wait > 0) { wait -= dt; return; }
       if (walk <= 0) { start(); return; }
       walk -= dt;
-      me.yaw += Math.max(-dt * 2, Math.min(dt * 2, turn(me.yaw, heading)));
+      const left = turn(me.yaw, heading); me.yaw += Math.max(-dt * turning, Math.min(dt * turning, left));
       const dx = sin(me.yaw), dz = cos(me.yaw), d = speed * dt;
       const x = me.x + dx * d, z = me.z + dz * d;
-      if (!safe(x, z) || !safe(x + dx * forward, z + dz * forward) || blocked(x, z) || walk <= 0) {
+      const shut = !safe(x, z) || !safe(x + dx * forward, z + dz * forward) || blocked(x, z);
+      if (shut && turning < 2 && walk > 0 && Math.abs(left) > .02) return; // 몸이 긴 달팽이는 제자리에서 고개를 천천히 돌려 나간다
+      if (shut || walk <= 0) {
         walk = 0; wait = time(rest); return;
       }
       Object.assign(me, { x, z, moving: true });
@@ -42,7 +46,8 @@ export function crawl(x, z, { seed, speed, safe, rest = [1, 3], active = [4, 11]
 }
 
 export const pillWalk = () => crawl(-.72, 2.6, { seed: 19, speed: .23, safe: (x, z) => clear(x, z, .34), forward: .23 });
-export const snailWalk = () => crawl(3, 7.2, { seed: 803, speed: .075, safe: (x, z) => clear(x, z, .78), forward: .85, rest: [1, 3], active: [8, 21] });
+/** 유니티판에서 온 달팽이. x, z는 길을 이끄는 목이고 몸은 뒤따라온다(snail.js의 spine) */
+export const landSnailWalk = () => crawl(3.4, 1.1, { seed: 811, speed: .075, turning: .09, safe: (x, z) => clear(x, z, .78) && [0, 1, 2, 3, 4, 5].every(i => solid(x + .45 * sin(i * tau / 6), z + .45 * cos(i * tau / 6)) < .12), forward: 1.3, rest: [2, 6], active: [16, 34] });
 export const ladyFlight = (home, sites) => flight(home, sites, { seed: 76, speed: 5.7, rest: [8, 25], lift: 1.55, weave: .48, prepare: .32, settle: .34, roam: .105, near: 12 });
 const visitors = [
   { speed: 3.25, rest: [3, 6], lift: 1.15, weave: .65, near: 8 },
@@ -109,6 +114,12 @@ export function flight(home, sites, { seed, speed, rest, lift, weave = 0, prepar
     /** 자리를 뜬다. flower를 주면 그 꽃으로 간다 */
     go(flower) { wish = flower; if (phase === 'rest') startled = true; },
 
+    /** 지난번에 있던 자리에서 가장 가까운 쉴 곳에 앉아서 시작한다 */
+    resume(x, z) {
+      const p = sites.filter(p => p === site || !p.flower?.claimed && (!p.ride || p.ride())).sort((a, b) => hypot(a.x - x, a.z - z) - hypot(b.x - x, b.z - z))[0]; if (!p) return;
+      if (site.flower) site.flower.claimed = false; if (p.flower) p.flower.claimed = true;
+      site = p; Object.assign(me, { x: p.x, z: p.z, y: level(p) });
+    },
     /** seconds 동안 path(t)의 {x, y, z}를 따라 난다 */
     dance(path, seconds) {
       const held = phase === 'fly' || phase === 'prepare' ? dest : site; if (held.flower) held.flower.claimed = false;
