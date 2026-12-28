@@ -5,3 +5,15 @@ __pycache__
 *.blend1
 docs/reference
 .wrangler
+
+# 게임에서 뺀 자동차와 홍시: 이 PC에만 둔다
+/public/mdl/cars/
+/public/m/mdl/cars/
+/public/tex/boong_crop*.webp
+/public/tex/boong_kaki*.webp
+/public/m/tex/boong_crop*.webp
+/public/m/tex/boong_kaki*.webp
+/src/toy.js
+/src/boong/kaki.js
+/tools/export_cars.py
+/docs/img/toy.jpg

@@ -1,5 +1,5 @@
 // 폰용 가벼운 모델을 public/m/mdl에 만든다: 삼각형을 줄이고 안 쓰는 점을 버린다. node tools/light_mdl.mjs
-import { readFileSync, writeFileSync, mkdirSync, readdirSync } from 'node:fs';
+import { readFileSync, writeFileSync, mkdirSync } from 'node:fs';
 import { MeshoptSimplifier as S } from 'three/addons/libs/meshopt_simplifier.module.js';
 await S.ready; const root = new URL('../public/', import.meta.url), TYPE = { 5120: Int8Array, 5121: Uint8Array, 5122: Int16Array, 5123: Uint16Array, 5125: Uint32Array, 5126: Float32Array }, SIZE = { SCALAR: 1, VEC2: 2, VEC3: 3, VEC4: 4 };
 function light(name, keep, err) {
@@ -22,6 +22,5 @@ function light(name, keep, err) {
   let t = Buffer.from(JSON.stringify(j)); t = Buffer.concat([t, Buffer.alloc((4 - t.length % 4) % 4, 32)]); const head = Buffer.alloc(20), h2 = Buffer.alloc(8); head.write('glTF', 0); head.writeUInt32LE(2, 4); head.writeUInt32LE(28 + t.length + at, 8); head.writeUInt32LE(t.length, 12); head.write('JSON', 16); h2.writeUInt32LE(at, 0); h2.write('BIN\0', 4);
   const file = Buffer.concat([head, t, h2, ...parts]), to = new URL('m/mdl/' + name, root); mkdirSync(new URL('.', to), { recursive: true }); writeFileSync(to, file); console.log(name, '삼각형', was, '->', now, (d.length / 1024 | 0) + ' -> ' + (file.length / 1024 | 0) + 'KB');
 }
-for (const f of readdirSync(new URL('mdl/cars/', root))) light('cars/' + f, 0.22, 0.012);
 light('rocks.glb', 0.35, 0.006);
 light('snail.glb', 0.22, 0.004);
