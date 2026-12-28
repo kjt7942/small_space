@@ -19,7 +19,7 @@ with sync_playwright() as p:
     c = b.new_context(viewport={'width': w, 'height': h}, device_scale_factor=2.625, is_mobile=True, has_touch=True); c.add_init_script(GPU); g = c.new_page(); g.set_default_timeout(90000); s = c.new_cdp_session(g)
     s.send('Network.enable'); s.send('Emulation.setCPUThrottlingRate', {'rate': float(o.get('cpu', 4))}); got = [0]; s.on('Network.loadingFinished', lambda e: got.__setitem__(0, got[0] + e['encodedDataLength']))
     g.on('pageerror', lambda e: print('pageerror', str(e)[:300])); g.on('console', lambda m: m.type == 'error' and print('error', m.text[:300]))
-    t = time.time(); g.goto(f"http://localhost:{o.get('port', '5212')}/?go&time=12.5&weather=clear&season={o.get('season', 'summer')}{'&' + o['q'].replace(':', '=') if 'q' in o else ''}", wait_until='commit'); g.wait_for_function("window.__garden?.ready && !document.getElementById('wait')"); r = {'여는 시간(초)': round(time.time() - t, 1)}
+    t = time.time(); g.goto(f"http://localhost:{o.get('port', '5212')}/?go&time=12.5&weather=clear&season={o.get('season', 'summer')}{'&' + o['q'].replace(':', '=') if 'q' in o else ''}", wait_until='commit'); g.wait_for_function("performance.getEntriesByName('open').length"); r = {'여는 시간(초)': round(time.time() - t, 1)}; g.wait_for_function('window.__garden?.ready')
     g.wait_for_timeout(5000); r['내려받음MB'] = round(got[0] / 1e6, 1); r['상태'] = g.evaluate('__garden.stats()'); r['GPU메모리MB'] = g.evaluate('__gpu.sum()'); r['JS힙MB'] = g.evaluate('Math.round(performance.memory.usedJSHeapSize/1e6)')
     s.send('Emulation.setCPUThrottlingRate', {'rate': 1}); r['GPU포함ms'] = [g.evaluate('__garden.bench(40)') for _ in range(3)]
     print(json.dumps(r, ensure_ascii=False)); print(g.evaluate('__gpu.top()'))

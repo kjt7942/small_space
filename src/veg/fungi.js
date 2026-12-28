@@ -1,6 +1,6 @@
 // 낙엽버섯 세 가지: 크림빛 큰낙엽버섯, 주황 애기낙엽버섯, 분홍 앵두낙엽버섯. 바위 그늘의 낙엽 더미에서 무리 지어 난다
 import * as T from 'three';
-import { LOW } from '../shared.js';
+import { LITE } from '../shared.js';
 import { height, clearance, rng, stand, noise, CAPS, STEMS } from '../ground.js';
 import { Builder, arc } from '../boong/plants.js';
 import { instanced } from '../boong/world.js';
@@ -37,19 +37,19 @@ function model(k, open, seed, fine) {
 }
 export function fungi(scene, mat, leafGeos, leafMat) {
   leafMat.color.setRGB(0.25, 0.29, 0.34); // 젖어 삭은 낙엽
-  const all = STEMS, O = new T.Object3D(), put = (x, y, z, s, yaw, tx = 0, tz = 0) => { O.position.set(x, y, z); O.rotation.set(tx, yaw, tz); O.scale.setScalar(s); O.updateMatrix(); return O.matrix.clone(); }, V5 = LOW ? 3 : 5;
+  const all = STEMS, O = new T.Object3D(), put = (x, y, z, s, yaw, tx = 0, tz = 0) => { O.position.set(x, y, z); O.rotation.set(tx, yaw, tz); O.scale.setScalar(s); O.updateMatrix(); return O.matrix.clone(); }, V5 = LITE ? 3 : 5;
   const batches = [];
   for (const kind in KINDS) {
     const mats = Array.from({ length: V5 }, () => []); let i = 0; for (const o of all) if (o.kind === kind) for (const [x, z, s, yaw] of o.list) mats[i++ % V5].push(put(x, height(x, z), z, s, yaw));
     mats.forEach((q, v) => {
       if (!q.length) return;
-      const g = model(KINDS[kind], v / (V5 - 1), 40 + v * 17 + KINDS[kind].ribs, !LOW);
-      const mesh = instanced(scene, g, mat, q, { cast: !LOW, tint: (c, j) => c.setScalar(0.88 + 0.2 * noise(j * 3.7 + v, 2.2)) });
-      if (LOW) batches.push({ mesh, matrices: q, colors: mesh.instanceColor.array.slice(), bounds: q.map(m => g.boundingSphere.clone().applyMatrix4(m)) });
+      const g = model(KINDS[kind], v / (V5 - 1), 40 + v * 17 + KINDS[kind].ribs, !LITE);
+      const mesh = instanced(scene, g, mat, q, { cast: !LITE, tint: (c, j) => c.setScalar(0.88 + 0.2 * noise(j * 3.7 + v, 2.2)) });
+      if (LITE) batches.push({ mesh, matrices: q, colors: mesh.instanceColor.array.slice(), bounds: q.map(m => g.boundingSphere.clone().applyMatrix4(m)) });
     });
   }
-  const r = rng(977), beds = leafGeos.map(() => []); for (const o of all) for (let i = 0; i < (LOW ? 7 : 15) * o.r; i++) { const a = r() * 6.283, d = o.r * 1.15 * Math.sqrt(r()), x = o.x + cos(a) * d, z = o.z + sin(a) * d; if (clearance(x, z) > 0.05 && height(x, z) > -0.35) beds[i % beds.length].push(put(x, stand(x, z) + 0.02 + 0.03 * r(), z, 0.3 + 0.35 * r(), r() * 6.283, (r() - 0.5) * 0.5, (r() - 0.5) * 0.5)); }
-  beds.forEach((q, i) => q.length && instanced(scene, leafGeos[i], leafMat, q, { cast: !LOW, tint: (c, j) => c.setRGB(0.62, 0.44, 0.32).multiplyScalar(0.55 + 0.5 * noise(j * 5.1, i + 0.5)) }));
+  const r = rng(977), beds = leafGeos.map(() => []); for (const o of all) for (let i = 0; i < (LITE ? 7 : 15) * o.r; i++) { const a = r() * 6.283, d = o.r * 1.15 * Math.sqrt(r()), x = o.x + cos(a) * d, z = o.z + sin(a) * d; if (clearance(x, z) > 0.05 && height(x, z) > -0.35) beds[i % beds.length].push(put(x, stand(x, z) + 0.02 + 0.03 * r(), z, 0.3 + 0.35 * r(), r() * 6.283, (r() - 0.5) * 0.5, (r() - 0.5) * 0.5)); }
+  beds.forEach((q, i) => q.length && instanced(scene, leafGeos[i], leafMat, q, { cast: !LITE, tint: (c, j) => c.setRGB(0.62, 0.44, 0.32).multiplyScalar(0.55 + 0.5 * noise(j * 5.1, i + 0.5)) }));
   return view => {
     for (const { mesh, matrices, colors, bounds } of batches) {
       mesh.count = 0;

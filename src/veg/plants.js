@@ -2,7 +2,7 @@ import { skin } from '../boong/world.js';
 import { garden } from './garden.js';
 import * as T from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
-import { loadTex, LOW } from '../shared.js';
+import { loadTex, LOW, LITE } from '../shared.js';
 import { rng, height, clearance, pathMask, BRIDGE, WELL, TOY, BUTTON, noise } from '../ground.js';
 
 const V = (x,y,z)=>new T.Vector3(x,y,z), tau = Math.PI*2;
@@ -164,7 +164,7 @@ export async function plants(scene,patches,foliage) {
   for(const [geometry,{mat,items}] of batches) {
     const mesh=new T.InstancedMesh(geometry,mat,items.length);
     items.forEach(([matrix,color],i)=>{mesh.setMatrixAt(i,matrix);mesh.setColorAt(i,color);});
-    mesh.castShadow=!LOW || mat===bark || geometry.attributes.position.count>1800;
+    mesh.castShadow=!LITE || mat===bark || geometry.attributes.position.count>1800;
     mesh.receiveShadow=true;
     scene.add(mesh);
     if(items.length<4) { if(lost.has(geometry)) culled.push(()=>{mesh.visible=!bare;}); continue; }
@@ -184,5 +184,5 @@ export async function plants(scene,patches,foliage) {
     });
   }
   const beds=garden(scene,tufts,caps,leaves,sticks);
-  return { season:beds.update, setSeason(s) { bare=s==='winter'; beds.setSeason(s); }, cull(view) { culled.forEach(fn=>fn(view)); if(LOW) beds.cull(view); } };
+  return { season:beds.update, setSeason(s) { bare=s==='winter'; beds.setSeason(s); }, cull(view) { culled.forEach(fn=>fn(view)); if(LITE) beds.cull(view); } };
 }

@@ -1,6 +1,6 @@
 // 담벼락 배수관(물구멍)과 물줄기, 개울 바닥의 둥근 자갈.
 import * as THREE from 'three';
-import { U, LOW } from './shared.js';
+import { U, LOW, LITE } from './shared.js';
 import * as G from './ground.js';
 
 export const SPOUT = { x: -8.88, y: 0.54, r: 0.59, wall: 0.145, zLip: -14.56, zHit: -14.20 };
@@ -213,9 +213,9 @@ export function createPebbles(scene, { plaster, low }) {
   const boulders = [];
   lists.forEach((kinds, size) => kinds.forEach((items, k) => {
     if (!items.length) return;
-    const [, , , , nw, nh] = SIZES[size], im = new THREE.InstancedMesh(shape(k, low ? Math.ceil(nw * 0.6) : nw, low ? Math.ceil(nh * 0.6) : nh), mat, items.length);
+    const [, , , , nw, nh] = SIZES[size], im = new THREE.InstancedMesh(shape(k, LITE ? Math.ceil(nw * 0.6) : nw, LITE ? Math.ceil(nh * 0.6) : nh), mat, items.length);
     items.forEach(([m, c], i) => { im.setMatrixAt(i, m); im.setColorAt(i, c); });
-    im.receiveShadow = true; im.castShadow = size < 2 && !low; scene.add(im); if (!size) boulders.push(im);
+    im.receiveShadow = true; im.castShadow = size < (LITE ? 0 : 2); scene.add(im); if (!size) boulders.push(im);
   }));
   return boulders;
 }

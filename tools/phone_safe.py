@@ -9,10 +9,12 @@ with sync_playwright() as p:
     g.goto(url); g.wait_for_function(ready); g.wait_for_timeout(1500); st = lambda: g.evaluate('__garden.stats()'); a = st(); print('처음', a['ratio'], a['buf'])
     rate = lambda gap: g.evaluate("gap=>new Promise(ok=>{window.gap=gap;const i=__garden.ctx.renderer.info.render,s=i.frame;let k=0;const f=()=>++k<120?requestAnimationFrame(f):ok((__garden.ctx.renderer.info.render.frame-s)/120);requestAnimationFrame(f)})", gap)
     n60, n120 = rate(16.7), rate(8.33); print('한 번 부를 때 그리는 패스: 60Hz', round(n60, 1), '120Hz', round(n120, 1)); assert n120 < n60 * .65, '120Hz에서 두 배로 그린다'
-    g.evaluate('gap=45'); g.wait_for_timeout(6000); s = st(); f = g.evaluate('__garden.save.fit'); print('벅찰 때(45ms)', s['ratio'], s['buf'], '기억', f); assert s['ratio'] < a['ratio'] and s['ratio'] >= .69
+    g.evaluate('gap=30'); g.wait_for_timeout(6000); s = st(); f = g.evaluate('__garden.save.fit'); print('벅찰 때(30ms)', s['ratio'], s['buf'], '기억', f); assert s['ratio'] < a['ratio'] and s['ratio'] >= .69
     g.evaluate('gap=16.7'); g.wait_for_timeout(500); assert not bad, bad
     # 그래픽이 끊기면 같은 자리에서 다시 연다
     g.evaluate("()=>{gap=0;window.__old=1;__garden.ctx.ant.walkTo(3,-2);__garden.skip(20)}"); was = g.evaluate('()=>[__garden.ctx.ant.pos.x,__garden.ctx.ant.pos.z]')
     g.evaluate("()=>__garden.ctx.renderer.getContext().getExtension('WEBGL_lose_context').loseContext()"); g.wait_for_function('!window.__old'); g.wait_for_function(ready); now = g.evaluate('()=>[__garden.ctx.ant.pos.x,__garden.ctx.ant.pos.z]'); print('끊긴 뒤 다시 열림', was, now); assert max(abs(x - y) for x, y in zip(was, now)) < .1
     r = g.evaluate("()=>{const A=window.AudioContext;window.__ac=[];window.AudioContext=class extends A{constructor(o){super(o);__ac.push(this)}};__garden.ctx.audio.start();return 1}"); g.wait_for_timeout(4000); print('소리', g.evaluate('__ac.map(a=>[a.sampleRate,a.state])')); assert g.evaluate('__ac[0].sampleRate') == 24000
+    # 그래도 초당 25장이 안 되면 가벼운 화질로 스스로 다시 연다
+    g.evaluate('window.__old=1;gap=70'); g.wait_for_function('!window.__old'); g.wait_for_function(ready); print('스스로 낮춤', g.evaluate("localStorage.getItem('small_space_auto')"), st()); assert g.evaluate("localStorage.getItem('small_space_auto')") == 'min'; g.screenshot(path='shots/phone_min.png')
     assert not bad, bad; print('ok'); b.close()

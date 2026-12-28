@@ -24,6 +24,12 @@ const CAMERAS = [
   { id: 'stay', label: '머물기' },
   { id: 'orbit', label: '천천히 돌기' },
 ];
+const QUALITIES = [
+  { id: 'high', label: '높은 화질' },
+  { id: 'mid', label: '중간 화질' },
+  { id: 'low', label: '보통 화질' }, // 폰의 처음 화질
+  { id: 'min', label: '가벼운 화질' },
+];
 const SLEEPS = [0, 15, 30, 60];
 
 const ICON = {
@@ -45,6 +51,7 @@ const ICON = {
   orbit: '<path d="M18.5 10.5A7 7 0 1 0 17 16.5"/><path d="M16 9.5h3v3"/>',
   volOn: '<path d="M5 9.5h3.2L12.5 6v12l-4.3-3.5H5Z"/><path d="M15.8 9.2a4 4 0 0 1 0 5.6M18.2 7a7 7 0 0 1 0 10"/>',
   volOff: '<path d="M5 9.5h3.2L12.5 6v12l-4.3-3.5H5Z"/><path d="M15.5 9.5l4.5 5M20 9.5l-4.5 5"/>',
+  quality: '<path d="M5 7.5h8M17 7.5h2M5 12h2M11 12h8M5 16.500h6M15 16.500h4"/><circle cx="15" cy="7.500" r="2"/><circle cx="9" cy="12" r="2"/><circle cx="13" cy="16.500" r="2"/>',
   photo: '<path d="M4.5 8.5h3l1.3-2h6.4l1.3 2h3v10h-15Z"/><circle cx="12" cy="13.2" r="3"/>',
   sleep: '<path d="M16.8 14.8A5.8 5.8 0 0 1 9.2 7.2a5.8 5.8 0 1 0 7.6 7.6Z"/><path d="M15.5 6.5h3l-3 3h3"/>',
   fsEnter: '<path d="M5 9.5V5h4.5M14.5 5H19v4.5M19 14.5V19h-4.5M9.5 19H5v-4.5"/>',
@@ -69,6 +76,7 @@ export async function create(ctx = {}) {
     season: null,
     weather: null,
     camera: null,
+    quality: null,
     volume: null,
     photo: null,
     sleep: null,
@@ -86,6 +94,7 @@ export async function create(ctx = {}) {
     season: 'auto',
     weather: 'auto',
     camera: 'follow',
+    quality: 'high',
     volume: 0.85,
     muted: false,
     sleep: 0,
@@ -135,6 +144,7 @@ export async function create(ctx = {}) {
       <button type="button" class="ss-btn" data-act="season"></button>
       <button type="button" class="ss-btn" data-act="weather"></button>
       <button type="button" class="ss-btn" data-act="camera"></button>
+      <button type="button" class="ss-btn" data-act="quality"></button>
       <span class="ss-sep" aria-hidden="true"></span>
       <div class="ss-vol">
         <button type="button" class="ss-btn" data-act="mute"></button>
@@ -151,6 +161,7 @@ export async function create(ctx = {}) {
   const btnSeason = barEl.querySelector('[data-act="season"]');
   const btnWeather = barEl.querySelector('[data-act="weather"]');
   const btnCamera = barEl.querySelector('[data-act="camera"]');
+  const btnQuality = barEl.querySelector('[data-act="quality"]');
   const btnMute = barEl.querySelector('[data-act="mute"]');
   const volInput = barEl.querySelector('input[type="range"]');
   const btnPhoto = barEl.querySelector('[data-act="photo"]');
@@ -182,6 +193,11 @@ export async function create(ctx = {}) {
     btnCamera.innerHTML = `${svg(cObj.id)}<span>${cObj.label}</span>`;
     btnCamera.setAttribute('aria-label', `시점: ${cObj.label}, 눌러서 바꾸기`);
     btnCamera.dataset.active = String(cObj.id !== 'follow');
+
+    const qObj = QUALITIES.find(x => x.id === st.quality) || QUALITIES[0];
+    btnQuality.innerHTML = `${svg('quality')}<span>${qObj.label}</span>`;
+    btnQuality.setAttribute('aria-label', `${qObj.label}, 눌러서 바꾸기(정원을 다시 엽니다)`);
+    btnQuality.dataset.active = String(qObj.id !== 'high' && qObj.id !== 'low');
 
     const effVol = st.muted ? 0 : st.volume;
     btnMute.innerHTML = svg(effVol <= 0.005 ? 'volOff' : 'volOn');
@@ -257,6 +273,13 @@ export async function create(ctx = {}) {
     renderControls();
     showBar(4.0);
     on.camera?.(st.camera);
+  });
+
+  btnQuality.addEventListener('click', () => {
+    const steps = coarse ? ['low', 'min'] : ['high', 'mid', 'min'];
+    st.quality = steps[(steps.indexOf(st.quality) + 1) % steps.length];
+    renderControls();
+    on.quality?.(st.quality);
   });
 
   btnMute.addEventListener('click', () => {
@@ -386,6 +409,7 @@ export async function create(ctx = {}) {
     if (next.season !== undefined) st.season = next.season;
     if (next.weather !== undefined) st.weather = next.weather;
     if (next.camera !== undefined) st.camera = next.camera;
+    if (next.quality !== undefined) st.quality = next.quality;
     if (next.volume !== undefined) {
       st.volume = clamp(Number(next.volume) || 0, 0, 1);
       if (st.volume > 0.005) lastVolume = st.volume;

@@ -8,8 +8,8 @@ with sync_playwright() as p:
     c = g.context.new_cdp_session(g)
     if '--prof' in sys.argv: c.send('Profiler.enable'); c.send('Profiler.setSamplingInterval', {'interval': 1000}); c.send('Profiler.start')
     t = time.time(); g.goto(f'http://localhost:{port}/', wait_until='commit')
-    g.wait_for_function('window.__garden?.ready'); r = time.time() - t
-    g.wait_for_function("!document.getElementById('wait')"); print('준비', round(r, 1), '덮개 걷힘', round(time.time() - t, 1), '초')
+    g.wait_for_function("performance.getEntriesByName('open').length"); r = time.time() - t
+    g.wait_for_function('window.__garden?.ready'); print('첫 화면', round(r, 1), '이웃까지', round(time.time() - t, 1), '초')
     n = g.evaluate("performance.getEntriesByType('resource').map(e=>[e.name.split('/').slice(3).join('/').split('?')[0],Math.round(e.startTime),Math.round(e.responseEnd),e.decodedBodySize])")
     print('파일', len(n), '개', round(sum(x[3] for x in n) / 1e6, 1), 'MB, 마지막 도착', max(x[2] for x in n), 'ms'); print(sorted(n, key=lambda x: -x[2])[:6])
     print('표시', g.evaluate("performance.getEntriesByType('mark').map(e=>e.name+' '+Math.round(e.startTime))"))

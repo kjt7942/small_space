@@ -1,6 +1,7 @@
 // 접촉 그림자와 빛줄기 -> 접사 렌즈(보케) -> 블룸 -> 톤 매핑. 사진 찍기는 렌즈 구멍 곳곳에서 본 그림을 쌓아 진짜 심도를 만든다.
 import * as THREE from 'three';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
+import { LOW, MIN } from './shared.js';
 import { FullScreenQuad } from 'three/addons/postprocessing/Pass.js';
 
 const VERT = 'varying vec2 vUv; void main(){ vUv=uv; gl_Position=vec4(position.xy,0.,1.); }';
@@ -58,7 +59,12 @@ export function createPost(renderer, { samples = 4, taps = 56, low = false } = {
   const join = mat(`uniform sampler2D tB; void main(){ vec3 c=texture2D(tC,vUv).rgb; vec4 b=texture2D(tB,vUv); float z=abs(coc(dist(vUv)))*maxR/px.x;
       gl_FragColor=vec4(mix(c,b.rgb,max(smoothstep(.6,2.2,z),b.a)),1.); }`);
   const FIN = `uniform float sat,time,dark,grain,asp; uniform vec3 warm;
+    #ifdef MIST
+    uniform vec3 haze; uniform float hazeK;
+    vec3 T(vec2 u){ return sqrt(toneMapping(max(mix(texture2D(tC,u).rgb,haze,1.-exp(-hazeK*max(0.,dist(u)-18.)))*warm,0.))); }
+    #else
     vec3 T(vec2 u){ return sqrt(toneMapping(max(texture2D(tC,u).rgb*warm,0.))); }
+    #endif
     void main(){ vec2 q=vUv-.5; vec3 c=T(vUv);
       #ifdef SHARP
       vec3 n=T(vUv+vec2(0.,px.y)),s=T(vUv-vec2(0.,px.y)),e=T(vUv+vec2(px.x,0.)),w=T(vUv-vec2(px.x,0.));
@@ -70,7 +76,7 @@ export function createPost(renderer, { samples = 4, taps = 56, low = false } = {
       c=clamp(c,0.,1.)*(1.-dark); gl_FragColor=vec4(c*c,1.);
       #include <colorspace_fragment>
       gl_FragColor.rgb+=(ign(gl_FragCoord.xy)-.5)/255.; }`;
-  const finish = mat(FIN, { SHARP: 1 }); finish.toneMapped = true;
+  const finish = mat(FIN, { SHARP: 1 }); finish.toneMapped = true; const quick = mat(FIN, { MIST: 1 }); quick.toneMapped = true; // 가벼운 화질은 먼 안개와 마무리만 한 번에 한다
   const copy = mat('void main(){ gl_FragColor=vec4(min(texture2D(tC,vUv).rgb,vec3(6.)),1.); }');
   const add = new THREE.ShaderMaterial({ uniforms: { tC: S.tC, k: { value: 1 } }, vertexShader: VERT, fragmentShader: 'varying vec2 vUv; uniform sampler2D tC; uniform float k; void main(){ gl_FragColor=vec4(min(texture2D(tC,vUv).rgb,vec3(12.))*k,1.); }', blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor, depthTest: false, depthWrite: false });
   const bloom = new UnrealBloomPass(new THREE.Vector2(4, 4), 0.08, 0.42, 1.4), quad = new FullScreenQuad();
@@ -86,23 +92,28 @@ export function createPost(renderer, { samples = 4, taps = 56, low = false } = {
     S.toGobo.value.multiplyMatrices(sun.shadow.matrix, camera.matrixWorld); const e = camera.matrixWorld.elements; S.toWorldY.value.set(e[1], e[5], e[9], e[13]);
     S.sunV.value.copy(sun.position).sub(sun.target.position).normalize().transformDirection(inv.copy(camera.matrixWorldInverse));
   }
-  // 심도 앞까지. 결과는 lit
-  function base(scene, camera, sun) {
+  // 물과 이슬까지 그린다. 결과는 main
+  function draw(scene, camera, sun) {
     camera.layers.set(0); renderer.setRenderTarget(main); renderer.clear(); renderer.render(scene, camera); feed(camera, sun);
     // 물과 이슬(2번 층)은 그것들이 없는 그림을 굴절시켜 보여 준다. 자기 자신이 비치면 매 프레임 밝아진다
     S.tC.value = main.texture; pass(copy, back); const auto = renderer.autoClear, bg = scene.background; renderer.autoClear = false; scene.background = null; camera.layers.set(2);
     renderer.setRenderTarget(main); renderer.render(scene, camera); renderer.autoClear = auto; scene.background = bg; camera.layers.set(0);
-    S.tD.value = main.depthTexture; S.tC.value = main.texture; pass(gather, light); S.tL.value = light.texture; pass(mix, lit);
+    S.tD.value = main.depthTexture; S.tC.value = main.texture;
+  }
+  // 심도 앞까지. 결과는 lit
+  function base(scene, camera, sun) {
+    draw(scene, camera, sun); pass(gather, light); S.tL.value = light.texture; pass(mix, lit);
   }
   function focusBlur() {
     S.tC.value = lit.texture; pass(shrink, small); S.tB.value = small.texture; pass(bokeh, wide); S.tA.value = wide.texture; pass(soften, fill); S.tB.value = fill.texture; pass(join, lens);
   }
   function render(scene, camera, sun) {
+    if (MIN) { draw(scene, camera, sun); return pass(quick, null); }
     base(scene, camera, sun); focusBlur(); bloom.render(renderer, null, lens, 0, false); S.tC.value = lens.texture; pass(finish, null);
   }
   /** 멈춘 장면을 w x h로 n번 쌓아 찍는다. 렌즈 구멍의 여러 자리에서 보므로 보케, 부드러운 그림자, 계단 없는 테두리가 한꺼번에 나온다 */
   async function photo(scene, camera, sun, w, h, n = 160, tick = () => {}) {
-    const keep = [W, H], cam = camera.clone(), sum = target({ type: low ? THREE.HalfFloatType : THREE.FloatType }), sunAt = sun.position.clone(); resize(w, h); sum.setSize(w, h);
+    const keep = [W, H], cam = camera.clone(), sum = target({ type: LOW ? THREE.HalfFloatType : THREE.FloatType }), sunAt = sun.position.clone(); resize(w, h); sum.setSize(w, h);
     cam.aspect = w / h; cam.updateProjectionMatrix(); const f = S.focus.value, t = Math.tan(cam.fov * Math.PI / 360), R = 0.6 * S.aper.value * S.maxR.value * 2 * f * t * cam.aspect; // 진짜 렌즈에는 또렷한 구간이 없어 구멍을 줄여 화면과 비슷하게 맞춘다
     const X = new THREE.Vector3(), Y = new THREE.Vector3(), Z = new THREE.Vector3(), at = camera.position.clone(), P8 = cam.projectionMatrix.elements[8], P9 = cam.projectionMatrix.elements[9]; camera.matrixWorld.extractBasis(X, Y, Z);
     render(scene, camera, sun); renderer.setRenderTarget(sum); renderer.clear(); const aper = S.aper.value; S.aper.value *= 1.4 / Math.sqrt(n); // 표본 사이의 틈은 작은 보케로 메운다
@@ -140,7 +151,7 @@ export function createPost(renderer, { samples = 4, taps = 56, low = false } = {
   /** 첫 프레임 전에 보이는 것의 셰이더를 한꺼번에 맡겨 두고 기다린다. 그리면서 하나씩 만들면 몇 초씩 멈춘다 */
   function warm(scene, camera, pictures = []) {
     const jobs = [...shaders(scene, camera, 'traverseVisible'), shadows(scene, camera)], q = new THREE.PlaneGeometry(2, 2);
-    for (const m of [gather, mix, shrink, bokeh, soften, join, copy, finish, bloom.materialHighPassFilter, ...bloom.separableBlurMaterials, bloom.compositeMaterial]) { renderer.setRenderTarget(m === finish ? null : lit); jobs.push(renderer.compileAsync(new THREE.Mesh(q, m), camera)); }
+    for (const m of MIN ? [copy, quick] : [gather, mix, shrink, bokeh, soften, join, copy, finish, bloom.materialHighPassFilter, ...bloom.separableBlurMaterials, bloom.compositeMaterial]) { renderer.setRenderTarget(m === finish || m === quick ? null : lit); jobs.push(renderer.compileAsync(new THREE.Mesh(q, m), camera)); }
     // 셰이더를 만드는 동안 그림을 그래픽 카드에 올려 둔다
     const up = new Set(pictures); scene.traverseVisible(o => { if (o.layers.mask) for (const m of [o.material].flat()) if (m) for (const k in m) if (m[k]?.isTexture && m[k].image) up.add(m[k]); }); for (const t of up) if (!t.isRenderTargetTexture && t.mapping === THREE.UVMapping) renderer.initTexture(t);
     return Promise.all(jobs);

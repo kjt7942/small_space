@@ -1,7 +1,7 @@
 import { plants } from './veg/plants.js';
 import * as T from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
-import { U, LOW } from './shared.js';
+import { U, LOW, MIN, MID, LITE } from './shared.js';
 import { height, stand, mossMask, noise, rng } from './ground.js';
 import { stampMoss, settle } from './surface.js';
 
@@ -56,6 +56,7 @@ function foliage(factor=1) {
       outgoingLight += diffuseColor.rgb*vec3(1.18,1.,.43)*uSunColor*tip*
                        (.10+.36*pow(through,4.));
       outgoingLight *= .46+.54*smoothstep(.12,.87,tip);
+      ${MIN ? 'outgoingLight *= vec3(.66,.7,.6)*(.3+.7*smoothstep(.25,1.,tip));' : ''} // 그림자를 뺀 만큼 밑동을 어둡게
       #include <opaque_fragment>
     `);
   };
@@ -81,7 +82,7 @@ export async function create({ scene: garden, camera, season: climate }) {
   });
   const rand = rng(1387), dew = rng(737), dewSites = [], patches = new Map();
   const mat = foliage(), obj = new T.Object3D();
-  const spacing = LOW ? .52 : .405;
+  const spacing = MIN ? .64 : LOW ? .52 : .405;
   for (let i = -18; i < 18; i += spacing) for (let j = -14.9; j < 15; j += spacing) {
     const x = i+spacing*rand(), z = j+spacing*rand(), mask = mossMask(x,z);
     if (mask < rand()) continue;
@@ -91,7 +92,7 @@ export async function create({ scene: garden, camera, season: climate }) {
     const kind = Math.min(2, Math.floor(noise(x*.47+5,z*.47)*3));
     const margin = Math.min(mask,mossMask(x+.42,z),mossMask(x-.42,z),mossMask(x,z+.42),mossMask(x,z-.42));
     const h = (.32+.74*clump+.24*rand())*(.13+.36*mask+.51*margin)*[1,.74,.6][kind];
-    const w = (1.03+.31*rand())*(.65+.35*mask)*(LOW ? 1.23 : 1);
+    const w = (1.03+.31*rand())*(.65+.35*mask)*(MIN ? 1.5 : LOW ? 1.23 : 1);
     obj.position.set(x,y-.088,z);
     obj.rotation.set((rand()-.5)*.56,rand()*6.283,(rand()-.5)*.56);
     obj.scale.set(w,h,w);
@@ -128,7 +129,7 @@ export async function create({ scene: garden, camera, season: climate }) {
     const geo = model.getObjectByName('moss'+kind+level).geometry;
     const mesh = new T.InstancedMesh(geo,mat,count);
     mesh.frustumCulled = false;
-    mesh.receiveShadow = mesh.castShadow = true;
+    mesh.receiveShadow = true; mesh.castShadow = !MIN;
     mesh.setColorAt(0,new T.Color());
     mesh.instanceMatrix.setUsage(T.DynamicDrawUsage);
     mesh.instanceColor.setUsage(T.DynamicDrawUsage);
@@ -141,8 +142,8 @@ export async function create({ scene: garden, camera, season: climate }) {
   garden.add(scene);
   return { dewSites, setSeason(s) { setSeason(s); previous.elements.fill(0); nextCull = 0; }, update(dt,t) {
     season(t);
-    if (LOW && t < nextCull && at.distanceToSquared(camera.position) < .16 && facing.angleTo(camera.quaternion) < .015) return;
-    if (LOW) { nextCull = t+.12; at.copy(camera.position); facing.copy(camera.quaternion); }
+    if (LITE && t < nextCull && at.distanceToSquared(camera.position) < .16 && facing.angleTo(camera.quaternion) < .015) return;
+    if (LITE) { nextCull = t+.12; at.copy(camera.position); facing.copy(camera.quaternion); }
     camera.updateMatrixWorld();
     vp.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse);
     if (previous.equals(vp)) return;
@@ -157,7 +158,7 @@ export async function create({ scene: garden, camera, season: climate }) {
       for (const [matrix,tint,sphere] of items) {
         if (!view.intersectsSphere(sphere)) continue;
         const d = camera.position.distanceToSquared(sphere.center);
-        const level = LOW ? (d < 49 ? 1 : 2) : d < 81 ? 0 : d < 576 ? 1 : 2;
+        const level = LOW ? (d < (MIN ? 16 : 49) ? 1 : 2) : MID ? (d < 25 ? 0 : d < 256 ? 1 : 2) : d < 81 ? 0 : d < 576 ? 1 : 2;
         const mesh = batches[kind][level];
         mesh.setMatrixAt(mesh.count,matrix);
         mesh.setColorAt(mesh.count++,tint);

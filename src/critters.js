@@ -324,7 +324,7 @@ export async function create(ctx) {
   const api={where,fish:fish.school,seen,world,frog:frog.me,get list(){return list.filter(o=>o.r>0)},season:ctx.season,update(dt,t){
     dt=Math.max(0,dt);
     for(const fn of updates)fn(dt,t,api.season);
-    if(!visitorsTick && api.season!=='winter' && (!LOW || !document.getElementById('wait'))) {
+    if(!visitorsTick && api.season!=='winter') {
       making??=visitors(ctx.scene,list,flowers,perches,rides,world,was);
       const result=making.next();
       if(result.done) { visitorsTick=result.value; making=null; }
