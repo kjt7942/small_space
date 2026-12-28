@@ -37,6 +37,8 @@ export function stampMoss(x, z, r, h) {
     const k = j * W + i, y = h * (1 - smooth(0.6, 1, Math.hypot(X0 + i * S - x, Z0 + j * S - z) / r)); if (y > leafy[k]) leafy[k] = y;
   }
 }
+/** 시설 터를 고른다: 둥근 자리의 이끼 높이를 지운다 */
+export function mow(x, z, r) { for (let k = 0; k < W * H; k++) if (Math.hypot(X0 + k % W * S - x, Z0 + (k / W | 0) * S - z) < r) leafy[k] = 0; }
 export function settle() { // 잎 사이의 틈을 메워 폭신한 언덕으로
   const t = new Float32Array(W * H); for (const [a, b, d] of [[leafy, t, 1], [t, leafy, W]]) for (let k = 2 * W + 2; k < W * H - 2 * W - 2; k++) b[k] = (a[k - 2 * d] + 2 * a[k - d] + 2 * a[k] + 2 * a[k + d] + a[k + 2 * d]) / 8;
 }

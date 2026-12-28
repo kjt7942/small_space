@@ -17,7 +17,7 @@ import { U, LOW } from './shared.js';
 import { create as createAnt } from './ant.js';
 
 const V=T.Vector3, {sin,cos,PI,sqrt}=Math, up=new V(0,1,0);
-function draw(root,g,color,roughness=.43) {
+export function draw(root,g,color,roughness=.43) {
   const m=new T.Mesh(g,new T.MeshStandardMaterial({color,roughness}));
   m.castShadow=m.receiveShadow=true;
   root.add(m);
@@ -34,8 +34,9 @@ function pose(root,x,y,z,yaw,at=surface,level=0) {
   root.quaternion.copy(tilt.setFromUnitVectors(up,slope)).multiply(turn.setFromAxisAngle(up,yaw));
 }
 // PillShell 원본의 열한 등판을 두 자세로 표본화해 정점 단위로 말아 준다.
-function pill(root) {
-  const randHold=rng(104), walk=pillWalk();
+export function pill(root,walk=pillWalk(),size=1) {
+  root.scale.setScalar(size);
+  const randHold=rng(104);
   const cuts=[-1,-.89,-.78,-.65,-.47,-.28,-.08,.12,.32,.52,.72,1];
   const flat=[], curled=[], colors=[], indices=[], rand=rng(19);
   const sides=LOW?16:32, row=sides+1;
@@ -120,8 +121,13 @@ function lady(root,scene,flowers,perches,rides) {
   const blooms=flowers.map(flower=>({x:flower.x,y:flower.y,z:flower.z,flower}));
   const me=ladyFlight(sites[0],[...sites,...blooms,...perches,rides.snail]);
   root.position.set(me.x,me.y,me.z);
-  const {covers,wings,legs,feelers}=ladybird(root); let gait=0, lively=0; root.scale.setScalar(1.3);
-  return {me,poke:me.poke,update(dt,time,season){
+  root.scale.setScalar(1.3);
+  return {me,poke:me.poke,update:ladyOn(root,me,ladybird(root))};
+}
+/** 무당벌레의 걸음과 날갯짓. me는 flight, 나머지는 ladybird가 만든 부품 */
+export function ladyOn(root,me,{covers,wings,legs,feelers}) {
+  let gait=0, lively=0;
+  return (dt,time,season)=>{
     const {x,z,yaw}=me, site=me.step(dt,season==='winter'||U.uSunColor.value.r<=.85), open=me.wings;
     const gone=me.flying||open?0:Math.hypot(me.x-x,me.z-z)+.12*Math.abs(me.yaw-yaw), pace=dt?Math.min(1,gone/dt/.03):0;
     lively=T.MathUtils.damp(lively,pace,8,dt); gait+=gone*34; // 디딘 발이 미끄러지지 않는 보폭
@@ -133,7 +139,7 @@ function lady(root,scene,flowers,perches,rides) {
       m.rotation.set(-.42*open-.022*(1-open)*(1+sin(time*1.9)),(2*i-1)*open*1.08,0); // 숨쉬기
       wings[i].visible=open>.45; wings[i].rotation.set(open*(-.3+.72*sin(65*time)),(2*i-1)*1.48*open,0);
     });
-  }};
+  };
 }
 
 /** 유니티판의 달팽이. 스치면 더듬이와 머리만 움츠리고, 만지거나 땅이 마르면 껍데기 속으로 들어간다 */
@@ -244,9 +250,9 @@ export async function create(ctx) {
   const list=[], updates=[], frogLoading=treeFrog(), snailLoading=landSnail(); let frog; // 청개구리는 받아 오는 동안 나머지를 먼저 짓는다
   const flowers=daisies(ctx.scene), perches=landingSites(173);
   const seat=()=>({x:0,y:0,z:0,flower:{},ride:()=>false}), rides={snail:seat(),frog:seat()}, world={ants:[],butterflies:[]}, was=recall(ctx.life);
-  for(const [name,r,make] of [['공벌레',.35,pill],['칠성무당벌레',.38,root=>lady(root,ctx.scene,flowers,perches,rides)],['달팽이',1.45,root=>landSnailOn(root,snailLoading,rides.snail)],["청개구리",.85,async root=>frog=await frogOn(root,ctx,frogLoading,rides.frog)]]) {
+  for(const [name,r,make] of [['공벌레',.35,root=>pill(root)],['칠성무당벌레',.38,root=>lady(root,ctx.scene,flowers,perches,rides)],['달팽이',1.45,root=>landSnailOn(root,snailLoading,rides.snail)],["청개구리",.85,async root=>frog=await frogOn(root,ctx,frogLoading,rides.frog)]]) {
     const group=new T.Group(); ctx.scene.add(group);
-    const {me,poke,update}=await make(group,ctx.scene); world[{공벌레:'pill',칠성무당벌레:'lady',달팽이:'snail',청개구리:'frog'}[name]]=me;
+    const {me,poke,update}=await make(group); world[{공벌레:'pill',칠성무당벌레:'lady',달팽이:'snail',청개구리:'frog'}[name]]=me;
     list.push({name,pos:me.pos??group.position,get r(){return group.visible?r:0},poke});
     updates.push(update);
   }
@@ -321,7 +327,7 @@ export async function create(ctx) {
     for(const k in o) if(o[k]) out[k]=[o[k].x,o[k].z,o[k].yaw,...(k==='frog'?[frog.side]:[])].map(r);
     out.fish=fish.school.packs.map(p=>r(p.z)); return out;
   }
-  const api={where,fish:fish.school,seen,world,frog:frog.me,get list(){return list.filter(o=>o.r>0)},season:ctx.season,update(dt,t){
+  const api={where,join(guest){list.push(...guest.list);updates.push(guest.update);},fish:fish.school,seen,world,frog:frog.me,get list(){return list.filter(o=>o.r>0)},season:ctx.season,update(dt,t){
     dt=Math.max(0,dt);
     for(const fn of updates)fn(dt,t,api.season);
     if(!visitorsTick && api.season!=='winter') {

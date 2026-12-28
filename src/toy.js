@@ -2,6 +2,7 @@
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { U, params, asset } from './shared.js';
 import { TOY, height } from './ground.js';
+import { CARS } from './book.js';
 
 // 붕붕 원본의 차종별 캐빈 치수. 앞면, 기울기, 지붕, 반폭, 창턱 순서.
 const styles = {
@@ -53,7 +54,7 @@ function age(m,moss,cut) {
 }
 
 export async function createToy(scene,moss) {
-  const ids=['classic','cub','mini',...Object.keys(styles)];
+  const ids=Object.keys(CARS);
   const day=Math.floor((Date.now()/36e5+9)/24), pick=params.get('car');
   const id=ids.includes(pick)?pick:ids[day%ids.length];
   const car=(await new GLTFLoader().loadAsync(asset(`mdl/cars/${id}.glb`))).scene;
@@ -97,5 +98,5 @@ export async function createToy(scene,moss) {
     for(const lamp of lamps)lamp.material.emissiveIntensity=1.65*glow;
   }
   for(const lamp of lamps)lamp.onBeforeRender=update;
-  return {update,pos,r:2.25,poke};
+  return {update,pos,r:2.25,poke,name:'car:'+id};
 }

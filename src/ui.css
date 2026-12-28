@@ -327,6 +327,48 @@ canvas {
   box-shadow: 0 0 6px rgba(4, 8, 3, 0.65);
 }
 
+/* 도감 */
+.ss-book {
+  width: min(560px, calc(100vw - 2rem));
+  max-height: min(78dvh, 720px);
+  padding: 0;
+  border: 1px solid rgba(242, 237, 224, 0.16);
+  border-radius: 6px;
+  background: #0e140c;
+  color: var(--ink);
+  pointer-events: auto;
+  overscroll-behavior: contain;
+}
+.ss-book::backdrop { background: rgba(5, 8, 5, 0.5); }
+.ss-book-in { padding: 0 1.5rem 1.6rem; }
+.ss-book header {
+  position: sticky;
+  top: 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0.7rem 0;
+  background: #0e140c;
+}
+.ss-book h2, .ss-book h3 { margin: 0; font-weight: 400; letter-spacing: 0.08em; }
+.ss-book h2 { font-size: 1.25rem; }
+.ss-book h3 { margin-top: 1.5rem; font-size: 1rem; color: var(--ink-accent); }
+.ss-book p { margin: 0.45rem 0 0; font-size: 0.9rem; line-height: 1.6; color: var(--ink-soft); word-break: keep-all; }
+.ss-book progress { display: block; width: 100%; height: 3px; margin-top: 0.6rem; border: 0; background: rgba(242, 237, 224, 0.18); appearance: none; }
+.ss-book progress::-webkit-progress-bar { background: rgba(242, 237, 224, 0.18); }
+.ss-book progress::-webkit-progress-value { background: #b9d58a; }
+.ss-book progress::-moz-progress-bar { background: #b9d58a; }
+.ss-book ul { margin: 0.5rem 0 0; padding: 0; list-style: none; }
+.ss-book li { display: grid; grid-template-columns: 8.6em 1fr; gap: 0.2rem 0.8rem; padding: 0.5rem 0; border-top: 1px solid rgba(242, 237, 224, 0.09); font-size: 0.9rem; line-height: 1.55; word-break: keep-all; }
+.ss-book li b { font-weight: 400; }
+.ss-book li span { color: var(--ink-soft); }
+.ss-book li.off b, .ss-book li.off span { color: rgba(244, 239, 226, 0.6); }
+.ss-close { min-width: 44px; min-height: 44px; border: 0; background: none; color: var(--ink-soft); font: inherit; font-size: 0.9rem; cursor: pointer; }
+@media (max-width: 480px) {
+  .ss-book-in { padding: 0 1.1rem 1.2rem; }
+  .ss-book li { grid-template-columns: 1fr; }
+}
+
 /* 휴대폰 세로 */
 @media (max-width: 640px) {
   .ss-bar {

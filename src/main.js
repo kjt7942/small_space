@@ -10,6 +10,7 @@ import { createSky } from './sky.js';
 import { createLand } from './land.js';
 import { createWater, ripple } from './water.js';
 import { createAir } from './air.js';
+import { SITES, CARS, entries, stage } from './book.js';
 
 const { clamp, lerp } = THREE.MathUtils, V3 = THREE.Vector3, num = (k, d) => params.has(k) ? +params.get(k) : d;
 const canvas = document.getElementById('view'), cover = document.getElementById('wait'), sorry = m => { cover.textContent = m; };
@@ -33,15 +34,34 @@ const { veg, ant, audio, ui } = ctx, land = await landing; tick(10); for (const 
 const HOURS = { dawn: 6.6, morning: 8.3, noon: 12.5, dusk: 17.2, night: 22 }, clock = () => { const d = kst(); return d.getUTCHours() + d.getUTCMinutes() / 60; };
 let wantHour = params.get('time'); wantHour = wantHour == null || wantHour === 'now' ? null : HOURS[wantHour] ?? +wantHour; let hour = wantHour ?? clock(), weather = params.get('weather') ?? 'auto', rain = weather === 'rain' ? 1 : 0, wet = rain, shower = 0, nextRain = 420 + Math.random() * 400;
 let critters, settled = false;
+/** 새로 지은 것을 장면에 넣는다. 셰이더가 준비될 때까지 어느 층에도 두지 않아 그려지지 않는다 */
+async function reveal(group) {
+  const late = []; group.traverse(m => m.isMesh && late.push([m, m.layers.mask])); const show = on => { for (const [m, mask] of late) m.layers.mask = on ? mask : 0; };
+  scene.add(group); const ready = post.warm(scene, camera); show(false); await ready; show(true);
+}
+
+// ---- 가꾸기: 우물에 담은 이슬의 합으로 시설이 하나씩 서고 손님이 찾아온다 ----
+const dewTotal = () => save.full * FULL + save.well, book = Array.isArray(save.book) ? save.book.filter(v => typeof v === 'string') : [], showBook = () => ui?.book?.(entries(book, dewTotal()));
+const josa = (w, a, b) => w + ((w.charCodeAt(w.length - 1) - 0xac00) % 28 ? a : b), placed = new Set();
+/** 도감에 적는다. 처음 만났을 때만 알린다 */
+function met(name) {
+  if (!name || book.includes(name)) return; book.push(name); save.book = book; store(); showBook();
+  ui?.hint?.(name.startsWith('car:') ? `오늘의 장난감 차, ${josa(CARS[name.slice(4)], '을', '를')} 찾았어요. 내일은 다른 차가 와요` : `${josa(name, '을', '를')} 만났어요. 도감에 적었어요`);
+}
+async function raise(i) {
+  if (placed.has(i)) return; placed.add(i); const { build } = await import('./village.js'), group = new THREE.Group(), s = SITES[i], one = build(i, group, { land, water, season: () => season });
+  await reveal(group); veg?.clear(s.x, s.z, s.r + 0.2); sites.forEach((d, j) => { if (Math.hypot(d.x - s.x, d.z - s.z) < s.r) { d.r = 0; setDew(d, j); } }); water.dew.instanceMatrix.needsUpdate = true;
+  one.settle(); settleCosts(); critters?.join(one);
+}
 /** 이웃과 장난감 차는 파일도 셰이더도 많아 첫 화면이 뜬 뒤에 받아 짓는다. 셰이더까지 준비되면 한꺼번에 나타난다. 하나가 실패해도 정원은 그대로 열려 있다 */
 async function arrive() {
-  const stage = new THREE.Group(), own = Object.create(ctx, { scene: { value: stage } }), fail = e => { console.error('늦게 오는 것', e); }, need = !only || only.includes('critters');
-  const [toy, life] = await Promise.all([import('./toy.js').then(m => m.createToy(stage, land.mats.moss)).catch(fail), need && files['./critters.js']().then(m => m.create(own)).catch(fail)]);
+  const group = new THREE.Group(), own = Object.create(ctx, { scene: { value: group } }), fail = e => { console.error('늦게 오는 것', e); }, need = !only || only.includes('critters');
+  const [toy, life] = await Promise.all([import('./toy.js').then(m => m.createToy(group, land.mats.moss)).catch(fail), need && files['./critters.js']().then(m => m.create(own)).catch(fail)]);
   if (life) for (let i = 0; i < 12; i++) { life.season = season; life.update(0, t); await new Promise(requestAnimationFrame); } // 나비와 벌은 몇 번에 나눠 짓는다
-  const late = []; stage.traverse(m => m.isMesh && late.push([m, m.layers.mask])); const show = on => { for (const [m, mask] of late) m.layers.mask = on ? mask : 0; };
-  scene.add(stage); const ready = post.warm(scene, camera); show(false); await ready; show(true); // 준비될 때까지 어느 층에도 두지 않아 그려지지 않는다
-  if (toy) { land.toyPoke = toy; stampMesh(stage.getObjectByName('toy')); settleCosts(); }
+  await reveal(group);
+  if (toy) { land.toyPoke = toy; stampMesh(group.getObjectByName('toy')); settleCosts(); }
   if (life) { life.season = season; critters = ctx.critters = life; parts.push(life); }
+  for (let i = 0; i < stage(dewTotal()).built; i++) await raise(i).catch(fail);
   post.warmRest(scene, camera); settled = window.__garden.ready = true;
 }
 sky.update(hour, rain, 0); const shaders = post.warm(scene, camera, land.pictures); // 켜진 등의 수가 정해진 다음 맡기고, 그동안 나머지를 준비한다
@@ -62,7 +82,9 @@ function pour() {
   const id = ++errand, a = Math.atan2(ant.pos.x - G.WELL.x, ant.pos.z - G.WELL.z), r = G.WELL.r + 0.62;
   ant.walkTo(G.WELL.x + Math.sin(a) * r, G.WELL.z + Math.cos(a) * r, () => { if (id !== errand || !carrying) return; const p = carrying; carrying = null; ant.hold(null); scene.add(p.m); p.m.position.copy(ant.mouth); p.state = 'pour'; p.t = 0; p.from = p.m.position.clone(); });
 }
-function filled() { save.well++; if (save.well >= FULL) { save.well = 0; save.full++; shower = 55; ui?.hint?.('우물이 가득 찼어요. 비가 지나가요'); } else if (save.well === 1 && !save.full) ui?.hint?.('이슬이 하나 담겼어요'); store(); }
+function filled() { save.well++; if (save.well >= FULL) { save.well = 0; save.full++; shower = 55; } store(); showBook(); const now = stage(dewTotal()), was = stage(dewTotal() - 1).built;
+  if (now.built > was) { const s = SITES[was]; raise(was).then(() => ui?.hint?.(`${s.built}. ${josa(s.guest, '이', '가')} 찾아왔어요`)).catch(e => { console.error('시설', e); }); }
+  else if (now.next) ui?.hint?.(`${now.next.name}까지 이슬 ${now.need - now.have}방울`); else if (!save.well) ui?.hint?.('우물이 가득 찼어요. 비가 지나가요'); }
 
 // ---- 카메라와 입력 ----
 /** 지난번에 보던 시점 [거리, 높이각, 방향각, 방식, x, z]. 값이 이상하면 처음 시점 */
@@ -90,7 +112,7 @@ function tap(cx, cy) {
   const p = ground(cx, cy); if (!ant) return; const c = (critters?.list ?? []).concat(land.toyPoke ?? []).map(c => [ray.ray.distanceToPoint(c.pos) / Math.max(c.r, away(c.pos) * 0.012), c]).filter(q => q[0] < 1).sort((a, b) => a[0] - b[0])[0]?.[1]; // 겹치면 몸 한가운데에 가까운 쪽. 큰 달팽이 옆의 무당벌레도 눌린다
   if (nearRay(ant.pos, 0.55)) { errand++; ant.stop(); return; }
   const d = pearls.find(q => q.state === 'rest' && nearRay(q.m.position, Math.max(q.r * 1.5, away(q.m.position) * 0.014))); if (d && !(c && away(c.pos) < away(d.m.position) - c.r)) return fetchDew(d); // 작은 이슬이 먼저다. 생물 뒤에 가린 것만 빼고
-  if (c) { c.poke(); return; }
+  if (c) { c.poke(); met(c.name); return; }
   if (nearRay(wellPos, G.WELL.r)) return carrying ? pour() : ant.walkTo(G.WELL.x + 0.3, G.WELL.z + G.WELL.r + 0.6);
   const at = y => { const o = ray.ray.origin, d = ray.ray.direction; return hit.copy(d).multiplyScalar((y - o.y) / d.y).add(o); }; // 시선이 그 높이에서 닿는 곳
   if (p && G.height(p.x, p.z) < G.WATER_Y - 0.06) { const b = at(G.BRIDGE.y); if (!G.onBridge(b.x, b.z)) { const w = at(G.WATER_Y); ripple(w.x, w.z, 1); audio?.drop(w, 0.3); critters?.fish.scare(w.x, w.z); if (!G.onBridge(ant.pos.x, ant.pos.z)) { errand++; ant.walkTo(w.x, w.z); } return; } } // 물을 건드리면 물결이 일고 물고기가 흩어진다
@@ -100,7 +122,7 @@ let peek = null, onLog = 0;
 /** 다리 위에 멈춰 서면 물속을 들여다본다. 다리를 떠나거나 손으로 시점을 바꾸면 그만둔다 */
 function peer(dt) {
   if (!ant || fixed || !started) return; const on = G.onBridge(ant.pos.x, ant.pos.z); onLog = on && ant.pos.distanceTo(peer.was) < 0.002 ? onLog + dt : 0; peer.was.copy(ant.pos);
-  if (!peek && onLog > 0.9 && mode === 'follow' && !peer.done) { peek = { d: want.d, a: want.a, y: want.y }; Object.assign(want, { d: Math.min(want.d, 6.5), a: 50, y: 0 }); }
+  if (!peek && onLog > 0.9 && mode === 'follow' && !peer.done) { peek = { d: want.d, a: want.a, y: want.y }; if (critters) { met('각시붕어'); met('구피'); } Object.assign(want, { d: Math.min(want.d, 6.5), a: 50, y: 0 }); }
   if (peek && on) { const f = critters?.fish.fish[0]; if (f) ant.lookAt(peer.eye.set(f.x, f.y, f.z)); want.x = (ant.pos.x + G.BRIDGE.x) / 2; want.z = G.BRIDGE.z + 0.85; }
   if (!on) { if (peek) { Object.assign(want, peek); ant.lookAt(null); peek = null; } peer.done = false; }
 }
@@ -128,7 +150,7 @@ canvas.addEventListener('wheel', e => { e.preventDefault(); wake(); free(); want
 const keys = new Set(); let steerAt = 0;
 addEventListener('keydown', e => { if (e.target.closest?.('button,input') || e.ctrlKey || e.metaKey) return; wake(); keys.add(e.code); const cyc = (o, v) => o[(o.indexOf(v) + 1) % o.length];
   if (e.code === 'Home') { Object.assign(want, HOME); mode = 'follow'; } if (e.code === 'KeyM') mode = cyc(MODES, mode); if (e.code === 'KeyR') setWeather(cyc(['auto', 'rain', 'clear'], weather));
-  if (e.code === 'KeyL') wantHour = { null: 8.3, 8.3: 12.5, 12.5: 17.2, 17.2: 22, 22: null }[wantHour] ?? null; if (e.code === 'KeyN') setSeason(cyc(SEASONS, pickedSeason)); if (e.code === 'KeyP') photo(); if (e.code === 'F11') { e.preventDefault(); full(); } sync(); });
+  if (e.code === 'KeyL') wantHour = { null: 8.3, 8.3: 12.5, 12.5: 17.2, 17.2: 22, 22: null }[wantHour] ?? null; if (e.code === 'KeyN') setSeason(cyc(SEASONS, pickedSeason)); if (e.code === 'KeyP') photo(); if (e.code === 'KeyB') ui?.openBook?.(); if (e.code === 'F11') { e.preventDefault(); full(); } sync(); });
 addEventListener('keyup', e => keys.delete(e.code)); addEventListener('blur', () => keys.clear());
 function steer(t) { const x = (keys.has('KeyD') || keys.has('ArrowRight')) - (keys.has('KeyA') || keys.has('ArrowLeft')), z = (keys.has('KeyS') || keys.has('ArrowDown')) - (keys.has('KeyW') || keys.has('ArrowUp')); if (keys.has('KeyQ')) want.y -= 0.6; if (keys.has('KeyE')) want.y += 0.6; if (!ant) return;
   if (x || z) { if (t > steerAt) { steerAt = t + 0.14; errand++; const y = view.y * Math.PI / 180, l = Math.hypot(x, z) * 0.8; ant.walkTo(ant.pos.x + (x * Math.cos(y) + z * Math.sin(y)) / l, ant.pos.z + (z * Math.cos(y) - x * Math.sin(y)) / l); } } else if (steerAt) { steerAt = 0; ant.stop(); } }
@@ -143,8 +165,8 @@ async function setSeason(v) {
   step(0); await post.warm(scene, camera); if (id === turning) ui?.fade?.(0);
 }
 const sync = () => ui?.set?.({ time: Object.keys(HOURS).find(k => HOURS[k] === wantHour) ?? 'now', season: pickedSeason, weather, camera: mode }); let sleepAt = 0, shooting = false;
-ui?.set?.({ quality: TIER });
-if (ui) Object.assign(ui.on, { quality: v => { delete save.fit; store(); setQuality(v); }, start: () => { started = true; wake(); audio?.start(); if (!save.hello) { save.hello = 1; store(); setTimeout(() => ui.hint?.('땅을 누르면 개미가 걸어가요'), 5000); setTimeout(() => ui.hint?.('맑은 이슬을 누르면 우물로 날라요'), 14000); } },
+ui?.set?.({ quality: TIER }); showBook();
+if (ui) Object.assign(ui.on, { quality: v => { delete save.fit; store(); setQuality(v); }, start: () => { started = true; wake(); audio?.start(); if (!save.hello) { save.hello = 1; store(); setTimeout(() => ui.hint?.('땅을 누르면 개미가 걸어가요'), 5000); setTimeout(() => ui.hint?.('맑은 이슬을 누르면 우물로 날라요. 모으면 정원에 새것이 생겨요'), 14000); } },
   time: v => { wantHour = HOURS[v] ?? null; }, season: setSeason, weather: setWeather, camera: v => { mode = v; }, volume: v => audio?.setVolume(v), photo: () => photo(), sleep: m => { sleepAt = m ? performance.now() + m * 6e4 : 0; }, fullscreen: full });
 if (started) { ui?.title?.(false); Object.assign(view, want); } else ui?.title?.(true); sync();
 if (ant && audio) { ant.onStep = (p, s, v) => audio.step(p, s, v); ant.onSplash = (p, into) => audio.drop(p, into ? 0.55 : 0.3); }
@@ -201,7 +223,7 @@ function bench(k = 40) { renderer.setAnimationLoop(null); const gl = renderer.ge
 function set(h, c, r) { hour = wantHour = h; weather = r ? 'rain' : 'clear'; rain = r; wet = r || 0.16; [want.x, want.z, want.d, want.a, want.y] = c; Object.assign(view, want); post.S.focus.value = view.d; }
 /** 점검용: 그리지 않고 시간만 빨리 감는다(실제와 같은 1/30초 걸음) */
 function skip(sec) { for (let i = 0; i < sec * 30; i++) step(1 / 30); }
-window.__garden = { ready: false, set, skip, ctx, U, G, post, sky, land, water, pearls, save, bench, tap, photo, view, want, get hour() { return hour; }, stats: () => ({ ms: +mean.toFixed(1), cpu: +cpu.toFixed(1), calls: renderer.info.render.calls, tris: renderer.info.render.triangles, ratio: +ratio.toFixed(2), buf: renderer.getDrawingBufferSize(new THREE.Vector2()).toArray() }) };
+window.__garden = { ready: false, filled, placed, book, set, skip, ctx, U, G, post, sky, land, water, pearls, save, bench, tap, photo, view, want, get hour() { return hour; }, stats: () => ({ ms: +mean.toFixed(1), cpu: +cpu.toFixed(1), calls: renderer.info.render.calls, tris: renderer.info.render.triangles, ratio: +ratio.toFixed(2), buf: renderer.getDrawingBufferSize(new THREE.Vector2()).toArray() }) };
 // F1: 프레임 정보 창. 켜 둔 동안만 0.5초마다 읽는다
 let info, infoTimer;
 addEventListener('keydown', e => {

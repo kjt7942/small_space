@@ -57,7 +57,8 @@ export function butterfly(name) {
 }
 
 // ---- 칠성무당벌레 ----
-export function ladybird(root) {
+/** paint: 딱지날개의 가운데, 가장자리, 꼭대기 빛깔. plain이면 점무늬가 없다 */
+export function ladybird(root, hue = [0xb52a0c, 0x7e1306, 0xd0501a], plain = false) {
   const dark = C(0x120d0b), ivory = C(0xd9cba6), body = [], feel = [], tripods = [[], []], black = 0x1a1210;
   body.push(ball(0, 0.077, 0, 0.180, 0.062, 0.245, black));
   // 앞가슴등판: 까만 바탕의 앞 귀퉁이에 상앗빛 무늬
@@ -84,8 +85,8 @@ export function ladybird(root) {
     const e = new T.SphereGeometry(1, LOW ? 72 : 110, LOW ? 44 : 72, s > 0 ? PI / 2 : -PI / 2, PI, 0, PI / 2), p = e.attributes.position, col = [];
     for (let i = 0; i < p.count; i++) {
       const X = p.getX(i), x = abs(X), y = p.getY(i), z = p.getZ(i), rim = max(0, 1 - y / 0.16) ** 2, wob = 0.012 * sin(x * 23 + z * 17);
-      const spot = min(Math.hypot(x, (z + 0.70) * 1.1) - 0.20, Math.hypot(x - 0.62, z + 0.28) - 0.18, Math.hypot(x - 0.36, z - 0.30) - 0.19, Math.hypot(x - 0.76, z - 0.36) - 0.145) + wob;
-      const red = C(0xb52a0c).lerp(C(0x7e1306), 0.65 * ss(1 - y, 0.35, 1)).lerp(C(0xd0501a), 0.35 * ss(y, 0.75, 1)); dark.clone().lerp(red, ss(spot, -0.014, 0.014) * ss(x, 0.006, 0.02)).lerp(ivory, 0.8 * ss(0.11 - Math.hypot(x - 0.20, z + 0.93), 0, 0.03)).toArray(col, i * 3);
+      const spot = min(Math.hypot(x, (z + 0.70) * 1.1) - 0.20, Math.hypot(x - 0.62, z + 0.28) - 0.18, Math.hypot(x - 0.36, z - 0.30) - 0.19, Math.hypot(x - 0.76, z - 0.36) - 0.145) + wob + (plain ? 9 : 0);
+      const red = C(hue[0]).lerp(C(hue[1]), 0.65 * ss(1 - y, 0.35, 1)).lerp(C(hue[2]), 0.35 * ss(y, 0.75, 1)); dark.clone().lerp(red, ss(spot, -0.014, 0.014) * ss(x, 0.006, 0.02)).lerp(ivory, 0.8 * ss(0.11 - Math.hypot(x - 0.20, z + 0.93), 0, 0.03)).toArray(col, i * 3);
       p.setXYZ(i, X * 0.216 * (1 + 0.035 * rim) - s * 0.004 * exp(-((x / 0.05) ** 2)) * y, y ** 0.92 * 0.190 - 0.010 * exp(-((x / 0.035) ** 2)) * y, 0.196 + z * 0.242 * (1 + 0.03 * rim) + 0.012 * z * z);
     }
     e.setAttribute('color', new T.Float32BufferAttribute(col, 3)); e.computeVertexNormals(); const m = mesh(root, e, lacquer); m.position.set(s * 0.002, 0.087, -0.163); covers.push(m);

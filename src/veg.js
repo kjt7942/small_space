@@ -3,7 +3,7 @@ import * as T from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { U, LOW, MIN, MID, LITE } from './shared.js';
 import { height, stand, mossMask, noise, rng } from './ground.js';
-import { stampMoss, settle } from './surface.js';
+import { stampMoss, settle, mow } from './surface.js';
 
 function foliage(factor=1) {
   const mat = new T.MeshStandardMaterial({ side: T.DoubleSide, vertexColors: true, roughness: .83 });
@@ -140,7 +140,9 @@ export async function create({ scene: garden, camera, season: climate }) {
   const view = new T.Frustum(), vp = new T.Matrix4(), previous = new T.Matrix4(), at = new T.Vector3(), facing = new T.Quaternion();
   let nextCull = 0;
   garden.add(scene);
-  return { dewSites, setSeason(s) { setSeason(s); previous.elements.fill(0); nextCull = 0; }, update(dt,t) {
+  /** 시설 터의 이끼를 걷는다 */
+  function clear(x, z, r) { mow(x, z, r); for (const patch of patches.values()) patch.items = patch.items.filter(([m]) => Math.hypot(m.elements[12] - x, m.elements[14] - z) > r); previous.elements.fill(0); nextCull = 0; }
+  return { dewSites, clear, setSeason(s) { setSeason(s); previous.elements.fill(0); nextCull = 0; }, update(dt,t) {
     season(t);
     if (LITE && t < nextCull && at.distanceToSquared(camera.position) < .16 && facing.angleTo(camera.quaternion) < .015) return;
     if (LITE) { nextCull = t+.12; at.copy(camera.position); facing.copy(camera.quaternion); }

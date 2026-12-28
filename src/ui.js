@@ -51,6 +51,7 @@ const ICON = {
   orbit: '<path d="M18.5 10.5A7 7 0 1 0 17 16.5"/><path d="M16 9.5h3v3"/>',
   volOn: '<path d="M5 9.5h3.2L12.5 6v12l-4.3-3.5H5Z"/><path d="M15.8 9.2a4 4 0 0 1 0 5.6M18.2 7a7 7 0 0 1 0 10"/>',
   volOff: '<path d="M5 9.5h3.2L12.5 6v12l-4.3-3.5H5Z"/><path d="M15.5 9.5l4.5 5M20 9.5l-4.5 5"/>',
+  book: '<path d="M12 7c-2-1.5-4.5-2-7-1.8v12c2.5-.2 5 .3 7 1.8 2-1.5 4.5-2 7-1.8v-12C16.5 5 14 5.5 12 7ZM12 7v12"/>',
   quality: '<path d="M5 7.5h8M17 7.5h2M5 12h2M11 12h8M5 16.500h6M15 16.500h4"/><circle cx="15" cy="7.500" r="2"/><circle cx="9" cy="12" r="2"/><circle cx="13" cy="16.500" r="2"/>',
   photo: '<path d="M4.5 8.5h3l1.3-2h6.4l1.3 2h3v10h-15Z"/><circle cx="12" cy="13.2" r="3"/>',
   sleep: '<path d="M16.8 14.8A5.8 5.8 0 0 1 9.2 7.2a5.8 5.8 0 1 0 7.6 7.6Z"/><path d="M15.5 6.5h3l-3 3h3"/>',
@@ -151,6 +152,7 @@ export async function create(ctx = {}) {
         <input type="range" min="0" max="1" step="0.02" value="0.85" aria-label="소리 크기">
       </div>
       <span class="ss-sep" aria-hidden="true"></span>
+      <button type="button" class="ss-btn" data-act="book" aria-label="도감 열기" aria-haspopup="dialog">${svg('book')}<span>도감</span></button>
       <button type="button" class="ss-btn" data-act="photo" aria-label="사진 찍기">${svg('photo')}</button>
       <button type="button" class="ss-btn" data-act="sleep"></button>
       <button type="button" class="ss-btn" data-act="fullscreen"></button>
@@ -171,7 +173,28 @@ export async function create(ctx = {}) {
   // 전체 화면을 지원하지 않는 기기(아이폰 등)에서는 단추 숨김
   if (!canFullscreen) btnFs.hidden = true;
 
-  root.append(titleEl, hintEl, barEl, flashEl, fadeEl);
+  // 5) 도감: 짓는 것, 만난 이웃, 장난감 차
+  const bookEl = document.createElement('dialog');
+  bookEl.className = 'ss-book';
+  bookEl.setAttribute('aria-label', '도감');
+  bookEl.addEventListener('click', e => { if (e.target === bookEl || e.target.closest('.ss-close')) bookEl.close(); });
+  bookEl.addEventListener('keydown', e => { e.stopPropagation(); if (e.code === 'KeyB') bookEl.close(); });
+  function book(b) {
+    const row = (on, name, text) => `<li${on ? '' : ' class="off"'}><b>${name}</b><span>${text}</span></li>`, turn = b.sites.find(s => !s.done);
+    bookEl.innerHTML = `<div class="ss-book-in"><header><h2>도감</h2><button type="button" class="ss-close">닫기</button></header>
+      <h3>정원 가꾸기</h3>
+      <p>${b.next ? `${b.next.name}까지 이슬 ${b.need - b.have}방울` : '모두 지었어요'}</p>
+      ${b.next ? `<progress max="${b.need}" value="${b.have}" aria-label="모은 이슬"></progress>` : ''}
+      <ul>${b.sites.map(s => row(s.done, s.name, s.done ? `${s.guest}의 자리` : `이슬 ${s.cost}방울${s === turn ? '' : ', 앞의 것을 지은 다음'}`)).join('')}</ul>
+      <h3>만난 이웃 ${b.met} / ${b.book.length}</h3>
+      <ul>${b.book.map(q => row(q.met, q.met ? q.id : '아직 못 만났어요', q.met ? q.text : q.clue)).join('')}</ul>
+      <h3>장난감 차 ${b.cars.length} / ${b.carsAll}</h3>
+      <p>${b.cars.length ? b.cars.join(', ') : '날마다 다른 차가 담벼락 밑에 놓여요. 눌러서 모아 보세요'}</p></div>`;
+  }
+  const openBook = () => { if (!titleShown && !bookEl.open) { hideBar(); bookEl.showModal(); } };
+  barEl.querySelector('[data-act="book"]').addEventListener('click', openBook);
+
+  root.append(titleEl, hintEl, barEl, bookEl, flashEl, fadeEl);
 
   function renderControls() {
     const tObj = TIMES.find(x => x.id === st.time) || TIMES[0];
@@ -439,5 +462,5 @@ export async function create(ctx = {}) {
 
   renderControls();
 
-  return { update, title, hint, on, set, fade };
+  return { update, title, hint, on, set, fade, book, openBook };
 }
