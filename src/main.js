@@ -10,7 +10,8 @@ import { createSky } from './sky.js';
 import { createLand } from './land.js';
 import { createWater, ripple } from './water.js';
 import { createAir } from './air.js';
-import { SITES, CARS, entries, stage } from './book.js';
+import { createCrowd, join } from './crowd.js';
+import { SITES, entries, stage } from './book.js';
 
 const { clamp, lerp } = THREE.MathUtils, V3 = THREE.Vector3, num = (k, d) => params.has(k) ? +params.get(k) : d;
 const canvas = document.getElementById('view'), cover = document.getElementById('wait'), sorry = m => { cover.textContent = m; };
@@ -21,7 +22,7 @@ renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.shadowMap.enabled =
 const scene = new THREE.Scene(); scene.background = new THREE.Color(); const camera = new THREE.PerspectiveCamera(21.5, 1, 0.6, 110);
 const env = await new HDRLoader().loadAsync(asset('tex/env.hdr')); env.mapping = THREE.EquirectangularReflectionMapping; env.wrapS = THREE.RepeatWrapping; scene.environment = env; tick(9);
 renderer.compile(new THREE.Mesh(new THREE.PlaneGeometry(), new THREE.MeshStandardMaterial()), camera, scene); // 하늘빛 지도를 미리 만들게 한다. 늦게 만들면 모든 셰이더가 그 뒤에서 기다린다
-const post = createPost(renderer, { samples: LITE ? 2 : 4, taps: LOW ? 20 : MID ? 28 : 56, low: LITE }), sky = createSky({ scene, renderer }, post), landing = createLand(scene, LOW), water = createWater({ scene, camera }, post, env, sky), air = createAir(scene);
+const post = createPost(renderer, { samples: LITE ? 2 : 4, taps: LOW ? 20 : MID ? 28 : 56, low: LITE }), sky = createSky({ scene, renderer }, post), landing = createLand(scene, LOW), water = createWater({ scene, camera }, post, env, sky), air = createAir(scene), crowd = createCrowd(scene, camera, post);
 const kst = () => new Date(Date.now() + 9 * 36e5); const SEASONS = ['auto', 'spring', 'summer', 'autumn', 'winter'], month = kst().getUTCMonth() + 1, native = month < 3 || month > 11 ? 'winter' : month < 6 ? 'spring' : month < 9 ? 'summer' : 'autumn'; let pickedSeason = SEASONS.includes(params.get('season')) ? params.get('season') : 'auto', season = pickedSeason === 'auto' ? native : pickedSeason;
 const KEY = 'small_space', save = JSON.parse(localStorage.getItem(KEY) || '{"well":0,"full":0}'), FULL = 12, store = () => localStorage.setItem(KEY, JSON.stringify(save));
 const spot = [save.at].flat(), known = spot.length === 3 && spot.every(Number.isFinite) && G.reachable(spot[0], spot[1]); // 땅이 바뀌어 설 수 없는 자리면 처음 자리에서
@@ -46,23 +47,24 @@ const josa = (w, a, b) => w + ((w.charCodeAt(w.length - 1) - 0xac00) % 28 ? a : 
 /** 도감에 적는다. 처음 만났을 때만 알린다 */
 function met(name) {
   if (!name || book.includes(name)) return; book.push(name); save.book = book; store(); showBook();
-  ui?.hint?.(name.startsWith('car:') ? `오늘의 장난감 차, ${josa(CARS[name.slice(4)], '을', '를')} 찾았어요. 내일은 다른 차가 와요` : `${josa(name, '을', '를')} 만났어요. 도감에 적었어요`);
+  ui?.hint?.(`${josa(name, '을', '를')} 만났어요. 도감에 적었어요`);
 }
 async function raise(i) {
   if (placed.has(i)) return; placed.add(i); const { build } = await import('./village.js'), group = new THREE.Group(), s = SITES[i], one = build(i, group, { land, water, season: () => season });
   await reveal(group); veg?.clear(s.x, s.z, s.r + 0.2); sites.forEach((d, j) => { if (Math.hypot(d.x - s.x, d.z - s.z) < s.r) { d.r = 0; setDew(d, j); } }); water.dew.instanceMatrix.needsUpdate = true;
   one.settle(); settleCosts(); critters?.join(one);
 }
-/** 이웃과 장난감 차는 파일도 셰이더도 많아 첫 화면이 뜬 뒤에 받아 짓는다. 셰이더까지 준비되면 한꺼번에 나타난다. 하나가 실패해도 정원은 그대로 열려 있다 */
+/** 이웃은 파일도 셰이더도 많아 첫 화면이 뜬 뒤에 받아 짓는다. 셰이더까지 준비되면 한꺼번에 나타난다. 하나가 실패해도 정원은 그대로 열려 있다 */
 async function arrive() {
   const group = new THREE.Group(), own = Object.create(ctx, { scene: { value: group } }), fail = e => { console.error('늦게 오는 것', e); }, need = !only || only.includes('critters');
-  const [toy, life] = await Promise.all([import('./toy.js').then(m => m.createToy(group, land.mats.moss)).catch(fail), need && files['./critters.js']().then(m => m.create(own)).catch(fail)]);
+  const life = need && await files['./critters.js']().then(m => m.create(own)).catch(fail);
   if (life) for (let i = 0; i < 12; i++) { life.season = season; life.update(0, t); await new Promise(requestAnimationFrame); } // 나비와 벌은 몇 번에 나눠 짓는다
   await reveal(group);
-  if (toy) { land.toyPoke = toy; stampMesh(group.getObjectByName('toy')); settleCosts(); }
   if (life) { life.season = season; critters = ctx.critters = life; parts.push(life); }
   for (let i = 0; i < stage(dewTotal()).built; i++) await raise(i).catch(fail);
   post.warmRest(scene, camera); settled = window.__garden.ready = true;
+  // 함께 있는 사람 수만큼 불빛. ?crowd=1000은 그만큼 모인 모습을 미리 본다. 서버 주소가 없으면(아직 배포 전) 아무 일도 하지 않는다
+  const url = import.meta.env.VITE_CROWD ?? (params.has('live') ? 'ws://localhost:8787' : ''); if (params.has('crowd')) crowd.count = num('crowd', 0); else if (url) join(url, n => { crowd.count = n; });
 }
 sky.update(hour, rain, 0); const shaders = post.warm(scene, camera, land.pictures); // 켜진 등의 수가 정해진 다음 맡기고, 그동안 나머지를 준비한다
 
@@ -109,7 +111,7 @@ function ground(cx, cy) { // 화면의 한 점이 닿는 땅
 }
 const nearRay = (p, r) => ray.ray.distanceToPoint(p) < r, away = p => p.distanceTo(camera.position);
 function tap(cx, cy) {
-  const p = ground(cx, cy); if (!ant) return; const c = (critters?.list ?? []).concat(land.toyPoke ?? []).map(c => [ray.ray.distanceToPoint(c.pos) / Math.max(c.r, away(c.pos) * 0.012), c]).filter(q => q[0] < 1).sort((a, b) => a[0] - b[0])[0]?.[1]; // 겹치면 몸 한가운데에 가까운 쪽. 큰 달팽이 옆의 무당벌레도 눌린다
+  const p = ground(cx, cy); if (!ant) return; const c = (critters?.list ?? []).map(c => [ray.ray.distanceToPoint(c.pos) / Math.max(c.r, away(c.pos) * 0.012), c]).filter(q => q[0] < 1).sort((a, b) => a[0] - b[0])[0]?.[1]; // 겹치면 몸 한가운데에 가까운 쪽. 큰 달팽이 옆의 무당벌레도 눌린다
   if (nearRay(ant.pos, 0.55)) { errand++; ant.stop(); return; }
   const d = pearls.find(q => q.state === 'rest' && nearRay(q.m.position, Math.max(q.r * 1.5, away(q.m.position) * 0.014))); if (d && !(c && away(c.pos) < away(d.m.position) - c.r)) return fetchDew(d); // 작은 이슬이 먼저다. 생물 뒤에 가린 것만 빼고
   if (c) { c.poke(); met(c.name); return; }
@@ -202,7 +204,7 @@ function step(dt) {
   if (n % 6 === 0) { let any = false; const f = critters?.frog; sites.forEach((s, i) => { if (f && s.k > 0 && (s.x - f.x) ** 2 + (s.z - f.z) ** 2 < 0.75 && Math.abs(s.y - f.y) < 1.2) { if (s.k > 0.6) dropFall(s.x, s.y, s.z, s.r * s.k); s.k = 0; setDew(s, i); any = true; } else if (s.k < 1) { s.k = Math.min(1, s.k + dt * 6 * (0.016 + rain * 0.12)); setDew(s, i); any = true; } }); if (any) water.dew.instanceMatrix.needsUpdate = true; }
   for (let i = falls.length; i--;) { const f = falls[i], p = f.m.position; f.v += dt * 9; p.y -= f.v * dt; f.m.scale.set(f.r * 0.85, f.r * 1.2, f.r * 0.85); const wetGround = G.height(p.x, p.z) < G.WATER_Y; if (p.y < Math.max(G.height(p.x, p.z), G.WATER_Y)) { if (wetGround) ripple(p.x, p.z, 0.6); audio?.drop(p, clamp(f.r * 3, 0.1, 0.6)); scene.remove(f.m); falls.splice(i, 1); } }
   level += (save.well / FULL - level) * Math.min(1, dt * 0.8); { const s = 0.6 + level * 0.32, [r, y] = land.prof(s); water.pool.position.set(G.WELL.x, land.wellY + y + 0.09, G.WELL.z); water.pool.scale.set(Math.max(0.1, r - 0.06), 1, Math.max(0.1, r - 0.06)); wellPos.y = water.pool.position.y; }
-  sky.update(hour, rain, dt); air.update(sky, rain, snowing, season); water.update(rain); peer(dt); aim(dt);
+  sky.update(hour, rain, dt); air.update(sky, rain, snowing, season); water.update(rain); peer(dt); aim(dt); crowd.update(dt, sky, post.S.haze.value, rain, season);
   if (sleepAt) { const left = (sleepAt - performance.now()) / 1000, k = clamp(1 - left / 12, 0, 1); post.S.dark.value = k; audio?.setVolume && left < 12 && audio.fade?.(1 - k); if (left < -2) { sleepAt = 0; } } post.S.time.value = t;
 }
 let peak = 0; // 프레임 정보 창이 마지막으로 읽은 뒤 가장 오래 걸린 프레임(ms)
@@ -223,7 +225,7 @@ function bench(k = 40) { renderer.setAnimationLoop(null); const gl = renderer.ge
 function set(h, c, r) { hour = wantHour = h; weather = r ? 'rain' : 'clear'; rain = r; wet = r || 0.16; [want.x, want.z, want.d, want.a, want.y] = c; Object.assign(view, want); post.S.focus.value = view.d; }
 /** 점검용: 그리지 않고 시간만 빨리 감는다(실제와 같은 1/30초 걸음) */
 function skip(sec) { for (let i = 0; i < sec * 30; i++) step(1 / 30); }
-window.__garden = { ready: false, filled, placed, book, set, skip, ctx, U, G, post, sky, land, water, pearls, save, bench, tap, photo, view, want, get hour() { return hour; }, stats: () => ({ ms: +mean.toFixed(1), cpu: +cpu.toFixed(1), calls: renderer.info.render.calls, tris: renderer.info.render.triangles, ratio: +ratio.toFixed(2), buf: renderer.getDrawingBufferSize(new THREE.Vector2()).toArray() }) };
+window.__garden = { ready: false, crowd, filled, placed, book, set, skip, ctx, U, G, post, sky, land, water, pearls, save, bench, tap, photo, view, want, get hour() { return hour; }, stats: () => ({ ms: +mean.toFixed(1), cpu: +cpu.toFixed(1), calls: renderer.info.render.calls, tris: renderer.info.render.triangles, ratio: +ratio.toFixed(2), buf: renderer.getDrawingBufferSize(new THREE.Vector2()).toArray() }) };
 // F1: 프레임 정보 창. 켜 둔 동안만 0.5초마다 읽는다
 let info, infoTimer;
 addEventListener('keydown', e => {
@@ -232,6 +234,6 @@ addEventListener('keydown', e => {
   info = document.body.appendChild(document.createElement('pre')); info.id = 'info'; info.style.cssText = 'position:fixed;left:12px;top:12px;margin:0;padding:10px 14px;z-index:98;pointer-events:none;border-radius:8px;background:#0c120bcc;color:#dfe8d2;font:13px/1.6 Consolas,monospace;white-space:pre';
   const gl = renderer.getContext(), ext = gl.getExtension('WEBGL_debug_renderer_info'), gpu = ext ? gl.getParameter(ext.UNMASKED_RENDERER_WEBGL).replace(/^ANGLE \([^,]*, */, '').replace(/ \(0x.*| Direct3D.*/, '') : '알 수 없음';
   let n0 = n, t0 = performance.now(); peak = 0;
-  const show = () => { const s = window.__garden.stats(), t = performance.now(), fps = (n - n0) * 1000 / (t - t0); info.textContent = [`초당 프레임  ${n > n0 ? fps.toFixed(0) : '-'}`, `프레임 시간  ${s.ms} ms (최대 ${peak.toFixed(1)})`, `CPU 시간     ${s.cpu} ms`, `그리기 호출  ${s.calls.toLocaleString()}`, `삼각형       ${(s.tris / 1e6).toFixed(2)}백만`, `해상도       ${s.buf.join(' x ')} (배율 ${s.ratio})`, `그래픽카드   ${gpu}`, `모드         ${{ high: '높은 화질', mid: '중간 화질', low: '폰', min: '가벼운 화질' }[TIER]}${AUTO ? ' (자동)' : ''}`].join('\n'); n0 = n; t0 = t; peak = 0; };
+  const show = () => { const s = window.__garden.stats(), t = performance.now(), fps = (n - n0) * 1000 / (t - t0); info.textContent = [`초당 프레임  ${n > n0 ? fps.toFixed(0) : '-'}`, `프레임 시간  ${s.ms} ms (최대 ${peak.toFixed(1)})`, `CPU 시간     ${s.cpu} ms`, `그리기 호출  ${s.calls.toLocaleString()}`, `삼각형       ${(s.tris / 1e6).toFixed(2)}백만`, `함께 있는 빛  ${crowd.count.toLocaleString()}`, `해상도       ${s.buf.join(' x ')} (배율 ${s.ratio})`, `그래픽카드   ${gpu}`, `모드         ${{ high: '높은 화질', mid: '중간 화질', low: '폰', min: '가벼운 화질' }[TIER]}${AUTO ? ' (자동)' : ''}`].join('\n'); n0 = n; t0 = t; peak = 0; };
   show(); infoTimer = setInterval(show, 500);
 }, true);

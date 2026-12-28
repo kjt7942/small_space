@@ -1,6 +1,7 @@
 import * as T from 'three';
 import { U, LOW, LITE } from '../shared.js';
 import { height, rng, clearance, mossMask, WATER_Y, WALL_Z, BROOK } from '../ground.js';
+import { SITES } from '../book.js';
 import { stampMesh } from '../surface.js';
 import { skin, instanced } from '../boong/world.js';
 import { Builder, arc, frames, grassTufts, wildflowers, ferns, deadLeaves, twigs } from '../boong/plants.js';
@@ -12,11 +13,11 @@ import { snowBush, greenMat } from '../boong/snowwood.js';
 import { rimeShrubs } from '../boong/rime.js';
 import { openBurr, chestnut } from '../boong/rollers.js';
 import { acorn } from '../boong/squirrel.js';
-import { kakiSkin, kakiCalyx } from '../boong/kaki.js';
 import { duckweed } from '../boong/rice.js';
 
 // 원본은 높이 또는 반지름이 1인 모델도 있어 종류별로 정원 크기에 맞춘다.
 export function garden(scene,tufts,caps,leaves,sticks) {
+  const free=([x,z])=>SITES.every(s=>Math.hypot(x-s.x,z-s.z)>s.r+.25); tufts=tufts.filter(free); caps=caps.filter(free); // 시설 터에는 키 큰 것을 심지 않는다
   let rand=rng(46121); const obj=new T.Object3D();
   function matrix([x,z,size,y=height(x,z),angle=rand()*6.283]) {
     obj.position.set(x,y,z);
@@ -67,10 +68,6 @@ export function garden(scene,tufts,caps,leaves,sticks) {
     });
     scene.add(model.g); stampMesh(model.g);
   }
-  const kaki=skin('crop'), kakiAt=[[12,6,1.42,height(12,6)+.9,.6]]; // 홍시와 감잎 무늬는 crop에 있다. kaki는 감나무 껍질이다
-  const ripe=skin('crop'), shader=ripe.onBeforeCompile; ripe.customProgramCacheKey=()=>'ripe'; // 검은 얼룩은 상한 것처럼 보여 익은 빛깔로 덮는다
-  ripe.onBeforeCompile=sh=>{ shader(sh); sh.fragmentShader=sh.fragmentShader.replace('#include <color_fragment>','#include <color_fragment>\n diffuseColor.rgb=mix(diffuseColor.rgb,max(diffuseColor.rgb,vec3(.70,.135,.006)),.88);'); };
-  stampMesh(scatter([kakiSkin(36,64)],ripe,kakiAt)[0]); scatter([kakiCalyx(14,8)],kaki,kakiAt);
   scatter([duckweed(1),duckweed(2)],plain,BROOK.slice(1,-1).map(([x,z])=>[x+.36,z===3?z+2.1:z,1.05,WATER_Y+.012]),false);
   // 겨울이 아닌 계절의 것은 처음 필요할 때 심는다
   let warm, autumnal, spring, gust, petals, now;

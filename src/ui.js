@@ -173,7 +173,7 @@ export async function create(ctx = {}) {
   // 전체 화면을 지원하지 않는 기기(아이폰 등)에서는 단추 숨김
   if (!canFullscreen) btnFs.hidden = true;
 
-  // 5) 도감: 짓는 것, 만난 이웃, 장난감 차
+  // 5) 도감: 짓는 것, 만난 이웃
   const bookEl = document.createElement('dialog');
   bookEl.className = 'ss-book';
   bookEl.setAttribute('aria-label', '도감');
@@ -187,9 +187,7 @@ export async function create(ctx = {}) {
       ${b.next ? `<progress max="${b.need}" value="${b.have}" aria-label="모은 이슬"></progress>` : ''}
       <ul>${b.sites.map(s => row(s.done, s.name, s.done ? `${s.guest}의 자리` : `이슬 ${s.cost}방울${s === turn ? '' : ', 앞의 것을 지은 다음'}`)).join('')}</ul>
       <h3>만난 이웃 ${b.met} / ${b.book.length}</h3>
-      <ul>${b.book.map(q => row(q.met, q.met ? q.id : '아직 못 만났어요', q.met ? q.text : q.clue)).join('')}</ul>
-      <h3>장난감 차 ${b.cars.length} / ${b.carsAll}</h3>
-      <p>${b.cars.length ? b.cars.join(', ') : '날마다 다른 차가 담벼락 밑에 놓여요. 눌러서 모아 보세요'}</p></div>`;
+      <ul>${b.book.map(q => row(q.met, q.met ? q.id : '아직 못 만났어요', q.met ? q.text : q.clue)).join('')}</ul></div>`;
   }
   const openBook = () => { if (!titleShown && !bookEl.open) { hideBar(); bookEl.showModal(); } };
   barEl.querySelector('[data-act="book"]').addEventListener('click', openBook);
@@ -199,27 +197,27 @@ export async function create(ctx = {}) {
   function renderControls() {
     const tObj = TIMES.find(x => x.id === st.time) || TIMES[0];
     btnTime.innerHTML = `${svg(tObj.id)}<span>${tObj.label}</span>`;
-    btnTime.setAttribute('aria-label', `시간: ${tObj.label}, 눌러서 바꾸기`);
+    btnTime.setAttribute('aria-label', `시간: ${tObj.label}`);
     btnTime.dataset.active = String(tObj.id !== 'now');
 
     const sObj = SEASONS.find(x => x.id === st.season) || SEASONS[0];
     btnSeason.innerHTML = `${svg(sObj.icon ?? sObj.id)}<span>${sObj.label}</span>`;
-    btnSeason.setAttribute('aria-label', `계절: ${sObj.label}, 눌러서 바꾸기`);
+    btnSeason.setAttribute('aria-label', `계절: ${sObj.label}`);
     btnSeason.dataset.active = String(sObj.id !== 'auto');
 
     const wObj = WEATHERS.find(x => x.id === st.weather) || WEATHERS[0];
     btnWeather.innerHTML = `${svg(wObj.id)}<span>${wObj.label}</span>`;
-    btnWeather.setAttribute('aria-label', `날씨: ${wObj.label}, 눌러서 바꾸기`);
+    btnWeather.setAttribute('aria-label', `날씨: ${wObj.label}`);
     btnWeather.dataset.active = String(wObj.id !== 'auto');
 
     const cObj = CAMERAS.find(x => x.id === st.camera) || CAMERAS[0];
     btnCamera.innerHTML = `${svg(cObj.id)}<span>${cObj.label}</span>`;
-    btnCamera.setAttribute('aria-label', `시점: ${cObj.label}, 눌러서 바꾸기`);
+    btnCamera.setAttribute('aria-label', `시점: ${cObj.label}`);
     btnCamera.dataset.active = String(cObj.id !== 'follow');
 
     const qObj = QUALITIES.find(x => x.id === st.quality) || QUALITIES[0];
     btnQuality.innerHTML = `${svg('quality')}<span>${qObj.label}</span>`;
-    btnQuality.setAttribute('aria-label', `${qObj.label}, 눌러서 바꾸기(정원을 다시 엽니다)`);
+    btnQuality.setAttribute('aria-label', `${qObj.label}`);
     btnQuality.dataset.active = String(qObj.id !== 'high' && qObj.id !== 'low');
 
     const effVol = st.muted ? 0 : st.volume;
@@ -229,7 +227,7 @@ export async function create(ctx = {}) {
 
     const sleepLabel = st.sleep > 0 ? `${st.sleep}분` : '취침';
     btnSleep.innerHTML = `${svg('sleep')}<span>${sleepLabel}</span>`;
-    btnSleep.setAttribute('aria-label', st.sleep > 0 ? `잠들기 예약 ${st.sleep}분, 눌러서 바꾸기` : '잠들기 예약 꺼짐, 눌러서 켜기');
+    btnSleep.setAttribute('aria-label', st.sleep > 0 ? `잠들기 예약 ${st.sleep}분` : '잠들기 예약 꺼짐');
     btnSleep.dataset.active = String(st.sleep > 0);
 
     btnFs.innerHTML = svg(st.fullscreen ? 'fsExit' : 'fsEnter');
@@ -248,6 +246,7 @@ export async function create(ctx = {}) {
   }
 
   function hideBar() {
+    closeMenu();
     barTimer = 0;
     if (barVisible) {
       barVisible = false;
@@ -266,44 +265,36 @@ export async function create(ctx = {}) {
   });
 
   // 조작 버튼 동작
-  btnTime.addEventListener('click', () => {
-    const idx = (TIMES.findIndex(x => x.id === st.time) + 1) % TIMES.length;
-    st.time = TIMES[idx].id;
-    renderControls();
-    showBar(4.0);
-    on.time?.(st.time);
+  // 단추를 누르면 고를 수 있는 것이 모두 펼쳐진다. 지금 고른 것에는 표시가 있다
+  const MENUS = {
+    time: ['시간', TIMES], season: ['계절', SEASONS], weather: ['날씨', WEATHERS], camera: ['시점', CAMERAS],
+    quality: ['화질', QUALITIES.filter(q => (coarse ? ['low', 'min'] : ['high', 'mid', 'min']).includes(q.id)), '바꾸면 정원을 다시 열어요'],
+    sleep: ['잠들기', SLEEPS.map(id => ({ id, label: id ? `${id}분 뒤` : '끄기' }))],
+  };
+  const menuEl = document.createElement('div'); menuEl.className = 'ss-menu'; menuEl.hidden = true; menuEl.setAttribute('role', 'menu'); barEl.append(menuEl);
+  let menuOf = null;
+  const menuBtn = key => barEl.querySelector(`[data-act="${key}"]`);
+  function closeMenu(back) {
+    if (!menuOf) return; const btn = menuBtn(menuOf); menuOf = null; menuEl.hidden = true; btn.setAttribute('aria-expanded', 'false'); if (back) btn.focus({ preventScroll: true }); showBar(4.0);
+  }
+  function openMenu(key) {
+    closeMenu(); menuOf = key; const [name, list, note] = MENUS[key], btn = menuBtn(key);
+    menuEl.setAttribute('aria-label', name);
+    menuEl.innerHTML = `${list.map(o => `<button type="button" role="menuitemradio" class="ss-opt" data-id="${o.id}" aria-checked="${o.id === st[key]}">${key === 'quality' || key === 'sleep' ? '' : svg(o.icon ?? o.id)}<span>${o.label}</span></button>`).join('')}${note ? `<p>${note}</p>` : ''}`;
+    menuEl.hidden = false; btn.setAttribute('aria-expanded', 'true');
+    const a = btn.getBoundingClientRect(), w = menuEl.offsetWidth; menuEl.style.left = `${clamp(a.left + a.width / 2 - w / 2, 8, innerWidth - w - 8)}px`; menuEl.style.bottom = `${innerHeight - a.top + 4}px`; menuEl.style.maxHeight = `${a.top - 12}px`;
+    menuEl.querySelector('[aria-checked="true"]')?.focus({ preventScroll: true }); showBar(4.0);
+  }
+  for (const key in MENUS) { const btn = menuBtn(key); btn.setAttribute('aria-haspopup', 'menu'); btn.setAttribute('aria-expanded', 'false'); btn.addEventListener('click', () => menuOf === key ? closeMenu() : openMenu(key)); }
+  menuEl.addEventListener('click', e => {
+    const opt = e.target.closest('.ss-opt'); if (!opt) return; const key = menuOf, id = key === 'sleep' ? +opt.dataset.id : opt.dataset.id, same = id === st[key]; closeMenu(true); if (same) return;
+    st[key] = id; renderControls(); on[key]?.(id);
   });
-
-  btnSeason.addEventListener('click', () => {
-    const idx = (SEASONS.findIndex(x => x.id === st.season) + 1) % SEASONS.length;
-    st.season = SEASONS[idx].id;
-    renderControls();
-    showBar(4.0);
-    on.season?.(st.season);
+  menuEl.addEventListener('keydown', e => {
+    const all = [...menuEl.querySelectorAll('.ss-opt')], i = all.indexOf(document.activeElement), to = { ArrowDown: i + 1, ArrowUp: i - 1, Home: 0, End: all.length - 1 }[e.key];
+    e.stopPropagation(); if (e.key === 'Escape') { e.preventDefault(); closeMenu(true); } else if (e.key === 'Tab') closeMenu(true); else if (to !== undefined) { e.preventDefault(); all[(to + all.length) % all.length].focus(); }
   });
-
-  btnWeather.addEventListener('click', () => {
-    const idx = (WEATHERS.findIndex(x => x.id === st.weather) + 1) % WEATHERS.length;
-    st.weather = WEATHERS[idx].id;
-    renderControls();
-    showBar(4.0);
-    on.weather?.(st.weather);
-  });
-
-  btnCamera.addEventListener('click', () => {
-    const idx = (CAMERAS.findIndex(x => x.id === st.camera) + 1) % CAMERAS.length;
-    st.camera = CAMERAS[idx].id;
-    renderControls();
-    showBar(4.0);
-    on.camera?.(st.camera);
-  });
-
-  btnQuality.addEventListener('click', () => {
-    const steps = coarse ? ['low', 'min'] : ['high', 'mid', 'min'];
-    st.quality = steps[(steps.indexOf(st.quality) + 1) % steps.length];
-    renderControls();
-    on.quality?.(st.quality);
-  });
+  addEventListener('pointerdown', e => { if (menuOf && !menuEl.contains(e.target) && !menuBtn(menuOf).contains(e.target)) closeMenu(); }, true);
 
   btnMute.addEventListener('click', () => {
     if (!st.muted && st.volume > 0.005) {
@@ -337,14 +328,6 @@ export async function create(ctx = {}) {
     flashEl.classList.add('on');
     setTimeout(() => flashEl.classList.remove('on'), 90);
     on.photo?.();
-  });
-
-  btnSleep.addEventListener('click', () => {
-    const idx = (SLEEPS.indexOf(st.sleep) + 1) % SLEEPS.length;
-    st.sleep = SLEEPS[idx];
-    renderControls();
-    showBar(4.0);
-    on.sleep?.(st.sleep);
   });
 
   btnFs.addEventListener('click', () => {
@@ -450,7 +433,7 @@ export async function create(ctx = {}) {
   function update(dt = 0.016) {
     const d = clamp(dt, 0, 0.2);
     const kbFocus = Boolean(barEl.querySelector(':focus-visible'));
-    if (barVisible && !barHover && !kbFocus && !volDragging) {
+    if (barVisible && !menuOf && !barHover && !kbFocus && !volDragging) {
       barTimer -= d;
       if (barTimer <= 0) hideBar();
     }

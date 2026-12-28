@@ -3,7 +3,7 @@ import { garden } from './garden.js';
 import * as T from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { loadTex, LOW, LITE } from '../shared.js';
-import { rng, height, clearance, pathMask, BRIDGE, WELL, TOY, BUTTON, noise } from '../ground.js';
+import { rng, height, clearance, pathMask, BRIDGE, WELL, BUTTON, noise } from '../ground.js';
 
 const V = (x,y,z)=>new T.Vector3(x,y,z), tau = Math.PI*2;
 const radial = (a,r,y)=>V(Math.cos(a)*r,y,Math.sin(a)*r);
@@ -121,7 +121,7 @@ export async function plants(scene,patches,foliage) {
       const size=(fern?4.3:6.1)*(.7+rand()*.76);
       // 뿌리가 밖에 있어도 긴 고사리 잎이 우물 안으로 뻗는 것을 막는다.
       const radius=size*(fern?.54:.17);
-      if([WELL,TOY,BUTTON].some(o=>Math.hypot(x-o.x,z-o.z)<o.r+radius)) continue;
+      if([WELL,BUTTON].some(o=>Math.hypot(x-o.x,z-o.z)<o.r+radius)) continue;
       // 셋 중 둘은 겨울에 진다. 따로 끌 수 있게 다른 묶음으로 둔다
       const base=variants[i%variants.length].geometry;
       if(i%3 && !lush.has(base)) lush.set(base,base.clone());

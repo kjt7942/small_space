@@ -1,4 +1,4 @@
-"""조작줄의 계절 단추를 차례로 눌러 네 계절을 찍고, 나비와 무당벌레를 가까이서 찍는다. 서버: STILL=1 npx vite --port 5212 --strictPort"""
+"""조작줄의 계절 목록에서 하나씩 골라 네 계절을 찍고, 나비와 무당벌레를 가까이서 찍는다. 서버: STILL=1 npx vite --port 5212 --strictPort"""
 import math, time
 from pathlib import Path
 from playwright.sync_api import sync_playwright
@@ -9,7 +9,7 @@ with sync_playwright() as p:
     g.goto('http://localhost:5212/?go&dpr=1&time=12.5&cam=0.6,3,19,25,-8&season=winter'); g.wait_for_function("window.__garden?.ready && !document.getElementById('wait')")
     look = lambda c: g.evaluate('c=>window.__garden.set(12.5,c,0)', c)
     for want in ['auto', 'spring', 'summer', 'autumn', 'winter', 'auto', 'spring', 'summer']:
-        g.mouse.move(800, 880); t = time.time(); g.click('[data-act="season"]'); g.wait_for_timeout(550)
+        g.mouse.move(800, 880); t = time.time(); g.click('[data-act="season"]'); g.click(f'.ss-opt[data-id="{want}"]'); g.wait_for_timeout(550)
         g.wait_for_function("getComputedStyle(document.querySelector('.ss-fade')).opacity==='0'"); label = g.inner_text('[data-act="season"]').strip(); s = g.evaluate('window.__garden.ctx.season')
         print(want, label, s, round(time.time() - t, 2), '초', 'cpu', g.evaluate('window.__garden.stats().cpu')); assert want == 'auto' or s == want
         g.wait_for_timeout(300); g.screenshot(path=str(out / f'S_{want}.png'))

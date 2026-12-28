@@ -23,9 +23,7 @@ with sync_playwright() as p:
             if n in g.evaluate('__garden.book'): break
             g.wait_for_timeout(250)
         assert n in g.evaluate('__garden.book'), n + '를 누를 수 없다'
-    g.evaluate("()=>{const t=__garden.land.toyPoke;__garden.set(12.5,[t.pos.x,t.pos.z,14,25,0],0)}"); g.wait_for_timeout(200)
-    x, y = g.evaluate("()=>{const v=__garden.land.toyPoke.pos.clone().project(__garden.ctx.camera);return [(v.x+1)/2*innerWidth,(1-v.y)/2*innerHeight]}"); g.mouse.click(x, y); g.wait_for_timeout(100); print(hint()); assert any(n.startswith('car:') for n in g.evaluate('__garden.book'))
-    met = g.evaluate('__garden.book'); g.mouse.move(640, 700); g.locator('[data-act=book]').click(); t = g.locator('.ss-book').inner_text(); assert '모두 지었어요' in t and '장난감 차 1 / 11' in t and all(n in t for n in guests); g.keyboard.press('Escape'); assert not g.locator('.ss-book').is_visible()
+    met = g.evaluate('__garden.book'); g.mouse.move(640, 700); g.locator('[data-act=book]').click(); t = g.locator('.ss-book').inner_text(); assert '모두 지었어요' in t and '장난감' not in t and all(n in t for n in guests); g.keyboard.press('Escape'); assert not g.locator('.ss-book').is_visible()
     opened(); print('다시 열면', placed(), names()); assert placed() == [0, 1, 2, 3] and g.evaluate('__garden.book') == met and all(n in names() for n in guests)
     # 한참 두어도 손님은 제자리를 벗어나지 않는다
     far = g.evaluate("""async()=>{const {SITES}=await import('/src/book.js'),G=__garden,o={};for(let i=0;i<60;i++){G.skip(3);for(const c of G.ctx.critters.list){const s=SITES.slice(0,3).find(s=>s.guest===c.name);if(!s)continue;if(!Number.isFinite(c.pos.x+c.pos.y+c.pos.z))throw Error(c.name);o[c.name]=Math.max(o[c.name]??0,Math.hypot(c.pos.x-s.x,c.pos.z-s.z))}}return o}"""); print('3분 동안 가장 멀리', far); assert far['소금쟁이'] < .6 and far['톡토기'] < 1.9 and .5 < far['아기 공벌레'] < 2

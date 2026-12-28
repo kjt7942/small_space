@@ -38,11 +38,11 @@ export function lanternMat(uTime) {
   return m;
 }
 // 등 둘레로 번지는 빛무리. 한 번에 그린다
-export function lanternHalo(spots, uTime) {
+export function lanternHalo(spots, uTime, size = 2.3, power = .42) {
   const g = new THREE.InstancedBufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0], 3)); g.setIndex([0, 1, 2, 0, 2, 3]); g.setAttribute('at', new THREE.InstancedBufferAttribute(new Float32Array(spots.flatMap(p => [p.x, p.y, p.z])), 3)); g.instanceCount = spots.length;
   const m = new THREE.Mesh(g, new THREE.ShaderMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, uniforms: { uTime },
-    vertexShader: `attribute vec3 at; varying vec2 q; varying float k; uniform float uTime; ${FLICKER} void main(){ q=position.xy; vec4 m=viewMatrix*vec4(at,1.); float d=-m.z; k=flick(at.z*.7,uTime)*smoothstep(90.,30.,d)*smoothstep(.8,4.,d); m.xy+=q*2.3; m.xyz*=1.-.5/max(d,1.); gl_Position=projectionMatrix*m; }`,
-    fragmentShader: 'varying vec2 q; varying float k; void main(){ float r=length(q); if(r>1.) discard; float a=pow(1.-r,2.6); gl_FragColor=vec4(vec3(1.,.40,.13)*a*k*.42,1.); }' }));
+    vertexShader: `attribute vec3 at; varying vec2 q; varying float k; uniform float uTime; ${FLICKER} void main(){ q=position.xy; vec4 m=viewMatrix*vec4(at,1.); float d=-m.z; k=flick(at.z*.7,uTime)*smoothstep(90.,30.,d)*smoothstep(.8,4.,d); m.xy+=q*${size.toFixed(2)}; m.xyz*=1.-.5/max(d,1.); gl_Position=projectionMatrix*m; }`,
+    fragmentShader: `varying vec2 q; varying float k; void main(){ float r=length(q); if(r>1.) discard; float a=pow(1.-r,2.6); gl_FragColor=vec4(vec3(1.,.40,.13)*a*k*${power.toFixed(2)},1.); }` }));
   m.frustumCulled = false; return m;
 }
 export const LAMP_AT = V(HANG.x, HANG.y - 0.78, 0);

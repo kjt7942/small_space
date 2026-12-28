@@ -7,7 +7,6 @@ export const TRAIL = [[0.6, 3.2], [-3.4, 1.8], [-7, 1.2], [-11, 2.6], [-17, 1.5]
 export const BROOK = [[-9, -16], [-8, -10], [-4.8, -6], [-6.2, -1.5], [-7, 3], [-5.6, 7], [-8.5, 11.5], [-9, 17]];
 export const WELL = { x: 4.4, z: -5.2, r: 1.15 };
 export const LAMP = { x: 11.5, z: -13, r: 0.9 };
-export const TOY = { x: 5.1, z: -11, r: 2.5, yaw: 0.95 }; // 누군가 두고 간 장난감 차
 export const BUTTON = { x: -2.7, z: 4.3, r: 0.85 };
 export const BRIDGE = { x: -6.75, z: 1.25, half: 2.3, width: 0.42, y: 0.42 }; // x축과 나란한 나뭇가지
 // 큰 돌. s = 반지름쯤, h = 땅 위 높이 비율
@@ -62,7 +61,6 @@ export function height(x, z) {
   h = Math.max(h, -0.12);
   h = h * (1 - 0.62 * p) - 0.1 * p;
   const w = 1 - smooth(WELL.r, WELL.r + 1.6, Math.hypot(x - WELL.x, z - WELL.z)); h = h * (1 - w) + 0.18 * w;
-  const c = 1 - smooth(TOY.r * 0.95, TOY.r + 1.4, Math.hypot(x - TOY.x, z - TOY.z)); h = h * (1 - c) + 0.35 * c; // 장난감 차가 선 평평한 자리
   return h * (1 - b) + (-1.05 + 0.18 * noise(x * 2.3, z * 2.3)) * b;
 }
 export function normal(x, z, e = 0.06) {
@@ -82,9 +80,9 @@ export function slabY(o, x, z, d = slabIn(o, x, z)) {
 }
 /** 발이 닿는 높이: 땅이나 디딤돌 */
 export function stand(x, z) { let y = height(x, z); for (const o of SLABS) if (Math.hypot(x - o.x, z - o.z) < o.r * 1.3) { const d = slabIn(o, x, z); if (d > 0) y = Math.max(y, slabY(o, x, z, d)); } return y; }
-/** 큰 것(돌, 우물, 가로등, 장난감 차)에서 떨어진 거리. 음수면 그 안 */
+/** 큰 것(돌, 우물, 가로등)에서 떨어진 거리. 음수면 그 안 */
 export function clearance(x, z) {
-  let m = Math.min(Math.hypot(x - WELL.x, z - WELL.z) - WELL.r, Math.hypot(x - LAMP.x, z - LAMP.z) - LAMP.r, Math.hypot(x - TOY.x, z - TOY.z) - TOY.r, Math.hypot(x - BUTTON.x, z - BUTTON.z) - BUTTON.r, z - WALL_Z);
+  let m = Math.min(Math.hypot(x - WELL.x, z - WELL.z) - WELL.r, Math.hypot(x - LAMP.x, z - LAMP.z) - LAMP.r, Math.hypot(x - BUTTON.x, z - BUTTON.z) - BUTTON.r, z - WALL_Z);
   for (const o of ROCKS) m = Math.min(m, Math.hypot(x - o.x, z - o.z) - o.r);
   return m;
 }

@@ -9,12 +9,12 @@ import { LOW } from './shared.js';
 
 const { sin, cos, PI, exp, abs, max, min } = Math, ss = T.MathUtils.smoothstep, C = h => new T.Color(h);
 const paint = (g, f) => { const p = g.attributes.position, a = new Float32Array(p.count * 3); for (let i = 0; i < p.count; i++) f(p.getX(i), p.getY(i), p.getZ(i)).toArray(a, i * 3); g.setAttribute('color', new T.BufferAttribute(a, 3)); return g; };
-const ball = (x, y, z, a, b, c, f, n = 28) => { if (LOW) n = Math.max(8, Math.ceil(n*.65)); return paint(new T.SphereGeometry(1, n, n * 0.7 | 0).scale(a, b, c).translate(x, y, z), typeof f === 'function' ? f : () => C(f)); };
-const rod = (pts, r, color, sides = 7) => { const b = new Builder(), c = C(color).toArray(); b.tube(new T.CatmullRomCurve3(pts.map(p => V(...p))).getPoints(pts.length * 5), typeof r === 'function' ? r : () => r, sides, () => c, [0, 0, 0, 0]); const g = b.build(); g.deleteAttribute('part'); return g; };
-const mesh = (to, g, m) => { const o = new T.Mesh(g, m); o.castShadow = !LOW; o.receiveShadow = true; to.add(o); return o; };
-const board = (w, h) => { const c = document.createElement('canvas'); c.width = LOW ? w/2 : w; c.height = LOW ? h/2 : h; const g = c.getContext('2d'); if (LOW) g.scale(.5,.5); return g; };
-const picture = (g, color) => { const t = new T.CanvasTexture(g.canvas); if (color) t.colorSpace = T.SRGBColorSpace; t.anisotropy = 8; return t; };
-const blot = (g, x, y, r, color, a) => { const q = g.createRadialGradient(x, y, 0, x, y, r); q.addColorStop(0, `rgba(${color},${a})`); q.addColorStop(0.7, `rgba(${color},${a * 0.8})`); q.addColorStop(1, `rgba(${color},0)`); g.fillStyle = q; g.fillRect(x - r, y - r, r * 2, r * 2); };
+export const ball = (x, y, z, a, b, c, f, n = 28) => { if (LOW) n = Math.max(8, Math.ceil(n*.65)); return paint(new T.SphereGeometry(1, n, n * 0.7 | 0).scale(a, b, c).translate(x, y, z), typeof f === 'function' ? f : () => C(f)); };
+export const rod = (pts, r, color, sides = 7) => { const b = new Builder(), c = C(color).toArray(); b.tube(new T.CatmullRomCurve3(pts.map(p => V(...p))).getPoints(pts.length * 5), typeof r === 'function' ? r : () => r, sides, () => c, [0, 0, 0, 0]); const g = b.build(); g.deleteAttribute('part'); return g; };
+export const mesh = (to, g, m) => { const o = new T.Mesh(g, m); o.castShadow = !LOW; o.receiveShadow = true; to.add(o); return o; };
+export const board = (w, h) => { const c = document.createElement('canvas'); c.width = LOW ? w/2 : w; c.height = LOW ? h/2 : h; const g = c.getContext('2d'); if (LOW) g.scale(.5,.5); return g; };
+export const picture = (g, color) => { const t = new T.CanvasTexture(g.canvas); if (color) t.colorSpace = T.SRGBColorSpace; t.anisotropy = 8; return t; };
+export const blot = (g, x, y, r, color, a) => { const q = g.createRadialGradient(x, y, 0, x, y, r); q.addColorStop(0, `rgba(${color},${a})`); q.addColorStop(0.7, `rgba(${color},${a * 0.8})`); q.addColorStop(1, `rgba(${color},0)`); g.fillStyle = q; g.fillRect(x - r, y - r, r * 2, r * 2); };
 
 // 날개 한 장: 무늬 그림과 굴곡 그림. 맥은 뿌리에서 갈라져 나가고, 비늘 가루는 맥을 따라 눕는다
 function wing(k, hind) {

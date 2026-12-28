@@ -61,7 +61,7 @@ export function landingSites(seed) {
   const rand = rng(seed), sites = [];
   for (let i = 0; i < 240 && sites.length < 16; i++) {
     const x = (rand() - .5) * 29, z = (rand() - .5) * 21;
-    if (clear(x, z, .55) && mossMask(x, z) > .3) sites.push({ x, z, height: surface, roam: .5 });
+    if (clear(x, z, .55) && mossMask(x, z) > .3 && [0, 1, 2, 3, 4, 5, 6, 7].every(k => dry(x + .5 * sin(k * PI / 4), z + .5 * cos(k * PI / 4)))) sites.push({ x, z, height: surface, roam: .5 }); // 거니는 둘레까지 마른 곳
   }
   for (const { x, z } of ROCKS) if (dry(x, z)) sites.push({ x, z, height: surface, roam: .12 });
   return sites;

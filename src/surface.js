@@ -8,7 +8,7 @@ function read(a, x, z) {
 export const surface = (x, z) => stand(x, z) + Math.max(read(hard, x, z), read(leafy, x, z));
 /** 바위처럼 단단한 것이 땅에서 솟은 높이 */
 export const solid = (x, z) => read(hard, x, z);
-/** 단단한 것(바위, 단추, 열매, 장난감 차)의 겉면을 위에서 눌러 찍는다. parts = [[정점 배열, 색인, 놓인 행렬 16칸], ...] */
+/** 단단한 것(바위, 단추, 열매)의 겉면을 위에서 눌러 찍는다. parts = [[정점 배열, 색인, 놓인 행렬 16칸], ...] */
 export function stampSolid(parts) {
   const top = new Map(), put = (k, y) => { if (!(top.get(k) >= y)) top.set(k, y); };
   for (const [p, index, m] of parts) {

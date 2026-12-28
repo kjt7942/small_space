@@ -1,0 +1,8 @@
+{
+  "name": "small-space-crowd",
+  "main": "worker.js",
+  "compatibility_date": "2026-10-01",
+  "durable_objects": { "bindings": [{ "name": "GARDEN", "class_name": "Garden" }] },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Garden"] }],
+  "send_metrics": false
+}

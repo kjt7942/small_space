@@ -48,5 +48,5 @@ export function createSky({ scene, renderer }, post) {
     post.S.beam.value.copy(col).multiplyScalar(m(7) * 0.0038 * (1 - rain * 0.7)); renderer.toneMappingExposure = m(8); sway.uniforms.open.value = rain * 0.7;
     renderer.setRenderTarget(gobo); quad.render(renderer); renderer.setRenderTarget(null);
   }
-  return { update, sun, lamp, state: s, gobo };
+  return { update, sun, lamp, dome: sky, state: s, gobo };
 }

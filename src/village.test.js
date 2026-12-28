@@ -8,5 +8,5 @@ assert.equal(stage(60).next, null);
 for (const s of SITES) { assert(clearance(s.x, s.z) > s.r * .8 && stemDist(s.x, s.z) > s.r * .5 && height(s.x, s.z) > WATER_Y + .1, s.name + ' 터가 막혔다'); assert(lineDist(lines.path, s.x, s.z) > s.r * .8, s.name + '이 길을 막는다'); assert(BOOK.some(b => b.id === s.guest), s.guest); }
 assert.equal(new Set(BOOK.map(b => b.id)).size, BOOK.length);
 const e = entries(['달팽이', '엉뚱한 이름', 'car:tractor', '달팽이'], 6);
-assert.deepEqual([e.met, e.cars.length, e.carsAll], [1, 1, 11]); assert.equal(e.book.find(b => b.id === '톡토기').clue.includes('청사초롱'), true);
+assert.equal(e.met, 1); assert.equal(e.book.find(b => b.id === '톡토기').clue.includes('꽈리 등불'), true);
 console.log('시설과 도감 ok');

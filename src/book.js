@@ -2,7 +2,7 @@
 // 우물에 담은 이슬의 합이 곧 진행이다. 시설은 차례로 지어지고, 지을 때마다 새 손님이 찾아온다.
 export const SITES = [
   { name: '낙엽 쉼터', built: '낙엽 쉼터가 생겼어요', cost: 6, x: 2.8, z: 4, r: .95, guest: '아기 공벌레' },
-  { name: '청사초롱', built: '청사초롱을 세웠어요', cost: 12, x: 7.4, z: -3.2, r: .8, guest: '톡토기' },
+  { name: '꽈리 등불', built: '꽈리 등불이 켜졌어요', cost: 12, x: 7.4, z: -3.2, r: .8, guest: '톡토기' },
   { name: '이슬 샘', built: '이슬 샘을 팠어요', cost: 18, x: 4.7, z: 7.2, r: 1.15, guest: '소금쟁이' },
   { name: '돌탑', built: '돌탑을 쌓았어요', cost: 24, x: -1, z: 6.4, r: .75, guest: '노랑무당벌레' },
 ];
@@ -30,10 +30,8 @@ export const BOOK = [
   { id: '소금쟁이', text: '발끝의 잔털 덕분에 물에 빠지지 않고 미끄러져요.' },
   { id: '노랑무당벌레', text: '진딧물 대신 잎에 핀 흰 곰팡이를 먹어 식물을 돌봐요.' },
 ].map(b => { const s = SITES.find(s => s.guest === b.id); return s ? { ...b, clue: `${s.name}을 지으면 찾아와요`.replace(/(터|탑|샘|롱)을/, (_, c) => c + (c === '터' ? '를' : '을')) } : b; });
-/** 하루에 한 대씩 바뀌는 장난감 차 */
-export const CARS = { classic: '하늘색 클래식 픽업', cub: '크림 꼬마 픽업', mini: '귤색 동글 픽업', trail: '올리브 모험 픽업', prism: '은빛 각진 픽업', bigboy: '파랑 왕발 픽업', hiker: '주황 탐험 픽업', porter: '하얀 일꾼 트럭', six: '까만 육륜 대장', tractor: '초록 일등 트랙터', monster: '불꽃 황소 몬스터' };
 /** 도감 화면에 쓸 것. met: 만난 것의 이름들 */
 export function entries(met, total) {
   const has = new Set(met), book = BOOK.map(b => ({ ...b, met: has.has(b.id) }));
-  return { book, met: book.filter(b => b.met).length, cars: Object.keys(CARS).filter(c => has.has('car:' + c)).map(c => CARS[c]), carsAll: Object.keys(CARS).length, sites: SITES.map((s, i) => ({ ...s, done: i < stage(total).built })), ...stage(total) };
+  return { book, met: book.filter(b => b.met).length, sites: SITES.map((s, i) => ({ ...s, done: i < stage(total).built })), ...stage(total) };
 }

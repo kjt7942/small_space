@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { LOW, MIN } from './shared.js';
+import { FIRES } from './firefly.js';
 import { FullScreenQuad } from 'three/addons/postprocessing/Pass.js';
 
 const VERT = 'varying vec2 vUv; void main(){ vUv=uv; gl_Position=vec4(position.xy,0.,1.); }';
@@ -16,7 +17,7 @@ export function createPost(renderer, { samples = 4, taps = 56, low = false } = {
     tC: { value: null }, tD: { value: null }, tL: { value: null }, tB: { value: null }, tA: { value: null }, px: { value: new THREE.Vector2() }, tanH: { value: new THREE.Vector2() },
     near: { value: 0 }, far: { value: 0 }, focus: { value: 20 }, aper: { value: 1.2 }, maxR: { value: 0.006 }, asp: { value: 1 },
     tG: { value: null }, toGobo: { value: new THREE.Matrix4() }, toWorldY: { value: new THREE.Vector4() }, beam: { value: new THREE.Color() }, sunV: { value: new THREE.Vector3() },
-    haze: { value: new THREE.Color() }, hazeK: { value: 0 }, time: { value: 0 }, sat: { value: 1.02 }, dark: { value: 0 }, grain: { value: 1 }, warm: { value: new THREE.Color(1, 1, 1) },
+    haze: { value: new THREE.Color() }, hazeK: { value: 0 }, time: { value: 0 }, sat: { value: 1.02 }, dark: { value: 0 }, grain: { value: 1 }, fires: { value: Array.from({ length: FIRES }, () => new THREE.Vector4()) }, warm: { value: new THREE.Color(1, 1, 1) },
   };
   const mat = (fragmentShader, defines = {}) => new THREE.ShaderMaterial({ uniforms: S, vertexShader: VERT, fragmentShader: HEAD + fragmentShader, defines, depthTest: false, depthWrite: false });
   const main = target({ depthBuffer: true, samples, depthTexture: new THREE.DepthTexture(4, 4, THREE.UnsignedIntType) });
@@ -36,13 +37,15 @@ export function createPost(renderer, { samples = 4, taps = 56, low = false } = {
         float y=dot(toWorldY,vec4(w,1.)); if(u.x>0.&&u.x<1.&&u.y>0.&&u.y<1.) { float k=texture2D(tG,u).r; s+=k*k*exp(-max(y,0.)*.09)*smoothstep(3.,9.,t); } }
       s*=len/float(RAY); float ph=dot(dir,sunV); ph=.25+1.5*pow(max(ph*.5+.5,0.),5.);
       gl_FragColor=vec4(occ,s*ph,0.,1.); }`, { AO: low ? 10 : 20, RAY: low ? 12 : 28 });
-  const mix = mat(`uniform sampler2D tL; uniform vec3 beam,haze; uniform float hazeK;
+  const mix = mat(`uniform sampler2D tL; uniform vec3 beam,haze; uniform float hazeK; uniform vec4 fires[FIRES];
     void main(){ float d=dist(vUv),w=0.; vec2 s=vec2(0.);
       for(int y=-NEAR;y<NEAR;y++) for(int x=-NEAR;x<NEAR;x++){ vec2 u=vUv+(vec2(x,y)+.5)*px*SPAN; float k=exp(-abs(dist(u)-d)*4./(1.+d*.05))+1e-3; s+=texture2D(tL,u).rg*k; w+=k; }
       s/=w; vec3 c=min(texture2D(tC,vUv).rgb,vec3(12.));
       c*=mix(vec3(1.),vec3(.10,.085,.07),s.x); // 틈의 어둠은 흙빛이 돈다
+      vec3 p=vec3((vUv*2.-1.)*tanH*d,-d), lamp=vec3(0.); for(int i=0;i<FIRES;i++){ vec3 v=fires[i].xyz-p; float q=dot(v,v); lamp+=fires[i].w*exp(-q*1.5)/(.35+q*3.); } // 반딧불이가 둘레의 이끼와 돌을 비춘다
+      lamp=lamp/(1.+lamp*.35); c+=c*lamp*vec3(5.5,4.6,1.5)/(1.+4.*max(c.r,c.g));
       c=mix(c,haze,1.-exp(-hazeK*max(0.,d-18.))); c+=beam*s.y;
-      gl_FragColor=vec4(c,1.); }`, { NEAR: low ? 1 : 2, SPAN: low ? '3.' : '2.' });
+      gl_FragColor=vec4(c,1.); }`, { FIRES, NEAR: low ? 1 : 2, SPAN: low ? '3.' : '2.' });
   // 반 크기 색 + 부호 있는 흐림 크기. 밝은 한 점이 튀지 않게 어두운 쪽에 무게를 둔다
   const shrink = mat(`void main(){ vec4 s=vec4(0.); float w=0., m=1e9, big=0.;
       for(int i=0;i<4;i++){ vec2 u=vUv+(vec2(i&1,i>>1)-.5)*px; vec3 c=min(texture2D(tC,u).rgb,vec3(3.5)); float k=1./(1.+max(c.r,max(c.g,c.b))*.35), z=coc(dist(u)); s.rgb+=c*k; w+=k; big+=z; m=min(m,z); }
